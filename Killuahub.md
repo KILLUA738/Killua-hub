@@ -1,7 +1,8 @@
 --[[
     Killua Hub | Prison Life
-    Menu em abas (lista lateral): Main, ESP, Créditos
-    Aimbot: "Mira automática" ligada = mira sozinho (funciona no celular); desligada = segure o botão direito
+    Menu em abas (lista lateral): Main, ESP, Player, Log, Créditos
+    Aimbot: agora é SILENT AIM (redireciona o raycast do tiro) + FOV que segue o mouse
+    (no celular o FOV fica no centro da tela). Não mexe na câmera.
     Botão "-" no topo fecha o menu (vira um "+" arrastável); RightShift também abre/fecha
 ]]
 
@@ -20,6 +21,10 @@ if env.KilluaHubCleanup then
     pcall(env.KilluaHubCleanup)
 end
 
+-- token da execução atual (o hook antigo para de agir quando o token muda)
+local token = {}
+env.KilluaAimToken = token
+
 ----------------------------------------------------------------
 -- ESTADO
 ----------------------------------------------------------------
@@ -29,7 +34,7 @@ local State = {
     ESPBox = false,
     ESPName = false,
     Aimbot = false,
-    AimAlways = true,
+    Autoshoot = false,
     InfJump = false,
     Noclip = false,
     Speed = false,
@@ -44,7 +49,7 @@ local State = {
     MinFOV = 30,
     MaxFOV = 400,
     Step = 10,
-    Smooth = 0.6,
+    Smooth = 1, -- 10 = ponto de mira instantâneo; menor = mais suave
     AimDist = 150,
     AimDistMin = 25,
     AimDistMax = 1000,
@@ -56,6 +61,10 @@ local State = {
     WallCheck = true,
     IgnoreDowned = true,
     IgnoreInmates = true,
+    FriendCheck = true,
+    ForceFieldCheck = true,
+    HitChance = 100,
+    Method = "Raycast",
 }
 
 local connections = {}
@@ -83,7 +92,7 @@ if not okParent or not gui.Parent then
 end
 
 ----------------------------------------------------------------
--- FOV CIRCLE (centro da tela)
+-- FOV CIRCLE (segue o mouse; no touch fica no centro)
 ----------------------------------------------------------------
 local fovCircle = Instance.new("Frame")
 fovCircle.Name = "FOV"
@@ -107,12 +116,17 @@ local function updateFOVCircle()
     fovCircle.Size = UDim2.fromOffset(State.FOV * 2, State.FOV * 2)
 end
 
+-- centro da mira na tela: mouse (PC) ou centro (touch)
+local function getAimCenter()
+    if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
+        local vp = workspace.CurrentCamera.ViewportSize
+        return Vector2.new(vp.X / 2, vp.Y / 2)
+    end
+    return UserInputService:GetMouseLocation()
+end
+
 ----------------------------------------------------------------
 -- ESP (Linha / Caixa / Nick) — versão leve
--- * só cria/atualiza o que está ligado
--- * cria o ESP por eventos (personagem nasce/morre), sem varrer todo mundo
--- * texto e cor atualizam 2x por segundo e só quando mudam
--- * as linhas só rodam por frame quando "Linha ESP" está ligada
 ----------------------------------------------------------------
 local function removeESP(player)
     local obj = espObjects[player]
@@ -132,7 +146,6 @@ local function createESP(player)
     local head = char:FindFirstChild("Head")
     if not root or not head then return end
 
-    -- ignora quem está morto
     local hum = char:FindFirstChildOfClass("Humanoid")
     if hum and hum.Health <= 0 then
         removeESP(player)
@@ -142,7 +155,6 @@ local function createESP(player)
     removeESP(player)
     local color = player.TeamColor.Color
 
-    -- caixa (tamanho em studs, acompanha a distância)
     local box = Instance.new("BillboardGui")
     box.Size = UDim2.new(4, 0, 5.6, 0)
     box.AlwaysOnTop = true
@@ -162,7 +174,6 @@ local function createESP(player)
     boxStroke.Thickness = 1.5
     boxStroke.Parent = boxFrame
 
-    -- nick (menor)
     local nameGui = Instance.new("BillboardGui")
     nameGui.Size = UDim2.fromOffset(90, 14)
     nameGui.StudsOffset = Vector3.new(0, 2.2, 0)
@@ -182,7 +193,6 @@ local function createESP(player)
     label.Text = player.Name
     label.Parent = nameGui
 
-    -- linha (tracer): sai do meio da base da tela
     local line = Instance.new("Frame")
     line.AnchorPoint = Vector2.new(0.5, 0.5)
     line.BackgroundColor3 = color
@@ -204,7 +214,6 @@ local function createESP(player)
         line = line,
     }
 
-    -- some na hora em que o jogador morre
     if hum then
         hum.Died:Connect(function()
             removeESP(player)
@@ -212,7 +221,6 @@ local function createESP(player)
     end
 end
 
--- cria o que faltar e remove o que sobrou
 local function syncESP()
     if not State.ESP then return end
     for player in pairs(espObjects) do
@@ -237,7 +245,6 @@ local function clearAllESP()
     end
 end
 
--- aplica as chaves (Linha/Caixa/Nick) só quando você mexe nelas
 local function applyESPOptions()
     for _, obj in pairs(espObjects) do
         obj.box.Enabled = State.ESP and State.ESPBox
@@ -248,7 +255,6 @@ local function applyESPOptions()
     end
 end
 
--- eventos: cria quando o personagem nasce, remove quando some
 local function hookPlayer(player)
     if player == LocalPlayer then return end
     track(player.CharacterAdded:Connect(function(char)
@@ -271,7 +277,6 @@ end
 track(Players.PlayerAdded:Connect(hookPlayer))
 track(Players.PlayerRemoving:Connect(removeESP))
 
--- texto e cor: 2x por segundo, só escreve se mudou (+ checagem de segurança a cada 2s)
 local slowAccum, syncAccum = 0, 0
 track(RunService.Heartbeat:Connect(function(dt)
     if not State.ESP then return end
@@ -322,7 +327,6 @@ track(RunService.Heartbeat:Connect(function(dt)
     end
 end))
 
--- linhas: só roda por frame com ESP + Linha ligados
 track(RunService.RenderStepped:Connect(function()
     if not (State.ESP and State.ESPLine) then return end
     local cam = workspace.CurrentCamera
@@ -352,22 +356,25 @@ track(RunService.RenderStepped:Connect(function()
 end))
 
 ----------------------------------------------------------------
--- AIMBOT
+-- SILENT AIM (seleção de alvo + FOV + hook do raycast)
 ----------------------------------------------------------------
+local currentTarget = nil          -- parte do alvo atual
+local smoothedTargetPosition = nil -- ponto de mira suavizado
+local MaxSmoothTime = 1.5
+
 local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 
--- true se dá pra ver a cabeça do alvo (nada sólido no caminho)
-local function isVisible(head, char)
+-- true se dá pra ver a parte do alvo (nada sólido no caminho)
+local function isVisible(part, char)
     local origin = Camera.CFrame.Position
     local ignore = { LocalPlayer.Character }
     for _ = 1, 6 do
         wallParams.FilterDescendantsInstances = ignore
-        local hit = workspace:Raycast(origin, head.Position - origin, wallParams)
+        local hit = workspace:Raycast(origin, part.Position - origin, wallParams)
         if not hit then return true end
         local inst = hit.Instance
         if inst:IsDescendantOf(char) then return true end
-        -- peças invisíveis ou sem colisão não bloqueiam
         if inst.Transparency >= 0.9 or not inst.CanCollide then
             table.insert(ignore, inst)
         else
@@ -377,28 +384,37 @@ local function isVisible(head, char)
     return false
 end
 
-local lockedPlayer -- alvo travado: continua nele enquanto ele estiver válido
-
-local function getAimPart(char)
-    if State.AimHead then
-        return char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
-    end
-    return char:FindFirstChild("UpperTorso")
-        or char:FindFirstChild("Torso")
-        or char:FindFirstChild("HumanoidRootPart")
+local friendCache = {}
+local function isFriend(plr)
+    local cached = friendCache[plr.UserId]
+    if cached ~= nil then return cached end
+    local ok, res = pcall(function() return LocalPlayer:IsFriendsWith(plr.UserId) end)
+    friendCache[plr.UserId] = ok and res or false
+    return friendCache[plr.UserId]
 end
 
--- devolve (parte, distância do centro, personagem) se o jogador é um alvo válido
-local function candidate(player, radius, center)
-    if player == LocalPlayer then return nil end
-    if State.TeamCheck and player.Team ~= nil and player.Team == LocalPlayer.Team then return nil end
-    -- ignora os Inmates (presos)
-    if State.IgnoreInmates and player.Team ~= nil and string.lower(player.Team.Name) == "inmates" then
-        return nil
+local function isValidTarget(plr)
+    if not plr or plr == LocalPlayer then return false end
+    local char = plr.Character
+    if not char then return false end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hum or hum.Health <= 0 or not hrp then return false end
+
+    if State.FriendCheck and isFriend(plr) then return false end
+
+    if State.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team then
+        return false
     end
-    local char = player.Character
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not hum or hum.Health <= 0 then return nil end
+
+    if State.IgnoreInmates and plr.Team ~= nil and string.lower(plr.Team.Name) == "inmates" then
+        return false
+    end
+
+    if State.ForceFieldCheck and char:FindFirstChildOfClass("ForceField") then
+        return false
+    end
 
     -- ignora quem está caído (derrubado, ragdoll ou sem controle)
     if State.IgnoreDowned then
@@ -407,89 +423,409 @@ local function candidate(player, radius, center)
             or st == Enum.HumanoidStateType.FallingDown
             or st == Enum.HumanoidStateType.Ragdoll
             or st == Enum.HumanoidStateType.Physics then
-            return nil
+            return false
         end
     end
 
-    local part = getAimPart(char)
-    if not part then return nil end
-
-    -- ignora quem está longe demais
-    if (part.Position - Camera.CFrame.Position).Magnitude > State.AimDist then return nil end
-
-    local pos, onScreen = Camera:WorldToViewportPoint(part.Position)
-    if not onScreen then return nil end
-    local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
-    if d > radius then return nil end
-    return part, d, char
+    return true
 end
 
-local function getTarget()
-    local viewport = Camera.ViewportSize
-    local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
+local function getAimPart(char)
+    local name = State.AimHead and "Head" or "HumanoidRootPart"
+    return char:FindFirstChild(name) or char:FindFirstChild("HumanoidRootPart")
+end
 
-    -- 1) mantém o alvo travado enquanto ele ainda for válido (margem maior que o FOV)
-    if lockedPlayer and lockedPlayer.Parent then
-        local part, _, char = candidate(lockedPlayer, State.FOV * 1.4, center)
-        if part and (not State.WallCheck or isVisible(part, char)) then
-            return part
+-- dentro do FOV, escolhe o alvo mais perto de você (mundo)
+local function getClosestTarget()
+    local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not localRoot then return nil end
+
+    Camera = workspace.CurrentCamera
+    local center = getAimCenter()
+
+    local closest, shortest = nil, math.huge
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if isValidTarget(plr) then
+            local char = plr.Character
+            local part = getAimPart(char)
+            if part then
+                local worldDist = (part.Position - localRoot.Position).Magnitude
+                if worldDist <= State.AimDist and worldDist < shortest then
+                    local screenPos, onScreen = Camera:WorldToViewportPoint(part.Position)
+                    if onScreen then
+                        local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                        if screenDist <= State.FOV then
+                            if not State.WallCheck or isVisible(part, char) then
+                                closest = part
+                                shortest = worldDist
+                            end
+                        end
+                    end
+                end
+            end
         end
     end
-    lockedPlayer = nil
+    return closest
+end
 
-    -- 2) escolhe o mais perto do centro; só checa parede começando pelo mais perto
-    local list = {}
-    for _, player in ipairs(Players:GetPlayers()) do
-        local part, d, char = candidate(player, State.FOV, center)
-        if part then
-            table.insert(list, { player = player, part = part, d = d, char = char })
+-- loop de seleção de alvo
+task.spawn(function()
+    while env.KilluaAimToken == token do
+        if State.Aimbot then
+            local ok, res = pcall(getClosestTarget)
+            currentTarget = ok and res or nil
+        else
+            currentTarget = nil
+        end
+        task.wait(0.1)
+    end
+end)
+
+-- FOV + ponto de mira suavizado (com previsão de movimento)
+track(RunService.RenderStepped:Connect(function(dt)
+    fovCircle.Visible = State.Aimbot
+    if State.Aimbot then
+        local c = getAimCenter()
+        fovCircle.Position = UDim2.fromOffset(c.X, c.Y)
+    end
+
+    if State.Aimbot and currentTarget and currentTarget.Parent then
+        local goal = currentTarget.Position
+        if State.Predict then
+            local root = currentTarget.Parent:FindFirstChild("HumanoidRootPart")
+            if root then
+                goal += root.AssemblyLinearVelocity * State.Lead
+            end
+        end
+        if not smoothedTargetPosition then
+            smoothedTargetPosition = goal
+        else
+            local tau = (1 - State.Smooth) * MaxSmoothTime
+            local alpha = 1
+            if tau > 0.0001 then
+                alpha = 1 - math.exp(-dt / tau)
+            end
+            smoothedTargetPosition = smoothedTargetPosition:Lerp(goal, alpha)
+        end
+    else
+        smoothedTargetPosition = nil
+    end
+end))
+
+-- ---------- hook do raycast ----------
+local function calculateChance(percentage)
+    return math.random() * 100 <= percentage
+end
+
+-- direção nova: aponta pro alvo com um leve espalhamento dentro da parte
+local function getSpreadDirection(origin, originalDirection, hitPart)
+    if typeof(hitPart) ~= "Instance" or not hitPart.Parent then
+        return originalDirection
+    end
+
+    local originalDistance = originalDirection.Magnitude
+    if originalDistance == 0 then originalDistance = 1000 end
+
+    local size = hitPart.Size
+    local offset = Vector3.new(
+        (math.random() - 0.5) * (size.X + 2) * 0.2,
+        (math.random() - 0.5) * (size.Y + 2) * 0.2,
+        (math.random() - 0.5) * (size.Z + 2) * 0.2
+    )
+    if offset.Magnitude == 0 then
+        offset = Vector3.new(0.1, 0.1, 0.1)
+    end
+
+    local base = smoothedTargetPosition or hitPart.Position
+    local newDirection = (base + offset) - origin
+    local newDistance = newDirection.Magnitude
+    if newDistance == 0 then
+        return originalDirection
+    end
+
+    return newDirection.Unit * math.max(originalDistance, newDistance)
+end
+
+local function getRedirectedDirection(origin, originalDirection)
+    if currentTarget and currentTarget.Parent then
+        return getSpreadDirection(origin, originalDirection, currentTarget)
+    end
+    return nil
+end
+
+local function tryGetOriginDirection(method, args)
+    if method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist"
+        or method == "FindPartOnRay" or method == "findPartOnRay" then
+        local ray = args[2]
+        if typeof(ray) == "Ray" then
+            return ray.Origin, ray.Direction
+        end
+    elseif method == "Raycast" then
+        local o, d = args[2], args[3]
+        if typeof(o) == "Vector3" and typeof(d) == "Vector3" then
+            return o, d
         end
     end
-    table.sort(list, function(x, y) return x.d < y.d end)
+    return nil, nil
+end
 
-    for _, c in ipairs(list) do
-        if not State.WallCheck or isVisible(c.part, c.char) then
-            lockedPlayer = c.player
-            return c.part
+-- só mexe em raycast que veio do SEU tiro (ignora câmera, etc.)
+local function isLocalPlayerShooting(args, method, origin, direction)
+    local localChar = LocalPlayer.Character
+    if not localChar then return false end
+
+    local cam = workspace.CurrentCamera
+    local rayLength = direction and direction.Magnitude or 0
+
+    if origin and (origin - cam.CFrame.Position).Magnitude <= 2 then
+        if rayLength < 30 then
+            return false
+        end
+    end
+
+    local ignoreList = nil
+    if method == "Raycast" then
+        local params = args[4]
+        if typeof(params) == "RaycastParams" then
+            ignoreList = params.FilterDescendantsInstances
+        end
+    elseif method == "FindPartOnRayWithIgnoreList" then
+        if typeof(args[3]) == "table" then ignoreList = args[3] end
+    elseif method == "FindPartOnRay" or method == "findPartOnRay" then
+        if typeof(args[3]) == "table" then
+            ignoreList = args[3]
+        elseif typeof(args[4]) == "table" then
+            ignoreList = args[4]
+        end
+    end
+
+    if ignoreList then
+        for _, inst in next, ignoreList do
+            if inst == localChar then
+                return true
+            end
+        end
+    end
+
+    if origin and (origin - cam.CFrame.Position).Magnitude <= 2 then
+        return true
+    end
+
+    return false
+end
+
+local oldNamecall
+if hookmetamethod and getnamecallmethod then
+    oldNamecall = hookmetamethod(game, "__namecall", (newcclosure or function(f) return f end)(function(...)
+        local method = getnamecallmethod()
+        local self = ...
+
+        if env.KilluaAimToken ~= token or not State.Aimbot
+            or self ~= workspace or checkcaller() then
+            return oldNamecall(...)
+        end
+
+        if string.lower(method) ~= string.lower(State.Method) then
+            return oldNamecall(...)
+        end
+
+        local args = table.pack(...)
+        local origin, direction = tryGetOriginDirection(method, args)
+
+        if origin and direction and isLocalPlayerShooting(args, method, origin, direction)
+            and calculateChance(State.HitChance) then
+            local newDir = getRedirectedDirection(origin, direction)
+            if newDir then
+                if method == "Raycast" then
+                    args[3] = newDir
+                else
+                    args[2] = Ray.new(origin, newDir)
+                end
+            end
+        end
+
+        return oldNamecall(table.unpack(args, 1, args.n))
+    end))
+end
+
+----------------------------------------------------------------
+-- AUTOSHOOT (atira sozinho quando há alvo dentro do FOV)
+----------------------------------------------------------------
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local shootRemote = nil
+local AutoShootGunTracers = nil
+
+task.spawn(function()
+    pcall(function()
+        local gunRemotes = ReplicatedStorage:WaitForChild("GunRemotes", 10)
+        shootRemote = gunRemotes and gunRemotes:WaitForChild("ShootEvent", 10)
+    end)
+    pcall(function()
+        local sharedModules = ReplicatedStorage:WaitForChild("SharedModules", 10)
+        local tracersModule = sharedModules and sharedModules:WaitForChild("GunTracers", 10)
+        if tracersModule then
+            AutoShootGunTracers = require(tracersModule)
+        end
+    end)
+end)
+
+local function getEquippedWeapon()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    for _, child in ipairs(char:GetChildren()) do
+        if child:IsA("Tool") then
+            return child
         end
     end
     return nil
 end
 
-local function aimStep()
-    Camera = workspace.CurrentCamera
-    fovCircle.Visible = State.Aimbot
-    if not State.Aimbot or not Camera then
-        lockedPlayer = nil
-        return
+local autoShootParams = RaycastParams.new()
+autoShootParams.FilterType = Enum.RaycastFilterType.Exclude
+pcall(function() autoShootParams.CollisionGroup = "ClientBullet" end)
+
+local lastAutoShotByWeapon = {}
+
+-- atualiza o contador de munição na HUD do jogo
+local function updateAmmoLabel(weapon, currentAmmo)
+    pcall(function()
+        local gunFrame = LocalPlayer.PlayerGui.Home.hud.BottomRightFrame.GunFrame
+        local bulletsLabel = gunFrame:FindFirstChild("BulletsLabel")
+        if not bulletsLabel then return end
+
+        if weapon:GetAttribute("Behavior") == "Sniper" then
+            local stored = weapon:GetAttribute("StoredAmmo") or 0
+            bulletsLabel.Text = currentAmmo .. " | " .. stored
+        else
+            local maxAmmo = weapon:GetAttribute("MaxAmmo") or currentAmmo
+            bulletsLabel.Text = currentAmmo .. "/" .. maxAmmo
+        end
+    end)
+end
+
+-- um projétil (com a dispersão da arma)
+local function castPelletRay(weapon, origin, aimPoint, spreadRadius)
+    local roll = math.random()
+    local behavior = weapon:GetAttribute("Behavior")
+    if behavior == "Sniper" or behavior == "Shotgun" then
+        roll = math.sqrt(roll)
     end
 
-    local holding = State.AimAlways
-        or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-    if not holding then
-        lockedPlayer = nil
-        return
+    local range = weapon:GetAttribute("Range") or 1000
+    local lookCFrame = CFrame.new(origin, aimPoint)
+    local rollAngle = 360 - 720 * math.random()
+    local direction = (lookCFrame * CFrame.Angles(0, 0, math.rad(rollAngle))
+        * CFrame.Angles(0, roll * spreadRadius, 0)).LookVector * range
+
+    local result = workspace:Raycast(origin, direction, autoShootParams)
+    local hitInstance = result and result.Instance or nil
+    local hitPosition = result and result.Position or (origin + direction)
+    return hitInstance, hitPosition
+end
+
+local function performAutoShot(weapon)
+    if not weapon or not shootRemote then return end
+    if not currentTarget or not currentTarget.Parent then return end
+
+    local behavior = weapon:GetAttribute("Behavior")
+    local reloadSession = weapon:GetAttribute("Local_ReloadSession") or 0
+    local currentAmmo = weapon:GetAttribute("Local_CurrentAmmo") or 0
+
+    if reloadSession ~= 0 then return end
+    if currentAmmo <= 0 then return end
+
+    local char = LocalPlayer.Character
+    local head = char and char:FindFirstChild("Head")
+    if not head then return end
+
+    local origin = head.Position
+    autoShootParams.FilterDescendantsInstances = { char }
+
+    local aimPoint = currentTarget.Position
+    local redirected = getRedirectedDirection(origin, aimPoint - origin)
+    if redirected then
+        aimPoint = origin + redirected
     end
 
-    local target = getTarget()
-    if not target then return end
+    local projectileCount = weapon:GetAttribute("ProjectileCount") or 1
+    local spreadRadius = weapon:GetAttribute("SpreadRadius") or 0
 
-    -- prevê pra onde o alvo vai (compensa ele correndo)
-    local aimPos = target.Position
-    if State.Predict then
-        local root = target.Parent and target.Parent:FindFirstChild("HumanoidRootPart")
-        if root then
-            aimPos += root.AssemblyLinearVelocity * State.Lead
+    local muzzle = weapon:FindFirstChild("Muzzle")
+    local muzzlePos = muzzle and muzzle.Position or origin
+
+    local bulletData = {}
+    for _ = 1, projectileCount do
+        local hitInstance, hitPosition = castPelletRay(weapon, origin, aimPoint, spreadRadius)
+        table.insert(bulletData, { origin, hitPosition, hitInstance })
+
+        if AutoShootGunTracers then
+            pcall(function()
+                if behavior == "Sniper" then
+                    AutoShootGunTracers.createSniper(muzzlePos, hitPosition)
+                elseif behavior == "Taser" then
+                    AutoShootGunTracers.createTaser(muzzlePos, hitPosition)
+                else
+                    AutoShootGunTracers.createBullet(muzzlePos, hitPosition)
+                end
+            end)
         end
     end
 
-    local camPos = Camera.CFrame.Position
-    Camera.CFrame = Camera.CFrame:Lerp(CFrame.lookAt(camPos, aimPos), State.Smooth)
+    pcall(function() shootRemote:FireServer(bulletData) end)
+
+    local newAmmo = currentAmmo - 1
+    weapon:SetAttribute("Local_CurrentAmmo", newAmmo)
+    updateAmmoLabel(weapon, newAmmo)
+
+    -- som e clarão do tiro
+    pcall(function()
+        local handle = weapon:FindFirstChild("Handle")
+        if not handle then return end
+
+        local shootSound = handle:FindFirstChild("ShootSound")
+        if shootSound then
+            local cloned = shootSound:Clone()
+            cloned.Parent = handle
+            cloned:Play()
+            game:GetService("Debris"):AddItem(cloned, 5)
+        end
+
+        local flare = handle:FindFirstChild("Flare")
+        if flare then
+            flare.Enabled = true
+            task.delay(0.05, function()
+                if flare then flare.Enabled = false end
+            end)
+        end
+    end)
 end
 
--- roda DEPOIS do script de câmera do Roblox, senão ele sobrescreve a mira
-pcall(function() RunService:UnbindFromRenderStep("KilluaAimbot") end)
-RunService:BindToRenderStep("KilluaAimbot", Enum.RenderPriority.Camera.Value + 1, aimStep)
+track(RunService.Heartbeat:Connect(function()
+    if not shootRemote then return end
+    if not State.Aimbot or not State.Autoshoot then return end
+    if not currentTarget or not currentTarget.Parent then return end
+
+    local char = LocalPlayer.Character
+    local myHumanoid = char and char:FindFirstChildOfClass("Humanoid")
+    if not myHumanoid or myHumanoid.Health <= 0 then return end
+
+    local weapon = getEquippedWeapon()
+    if not weapon then return end
+
+    local fireRate = weapon:GetAttribute("FireRate") or 0.1
+    if not weapon:GetAttribute("AutoFire") then
+        fireRate = fireRate * 1.5
+    end
+    if weapon.Name == "Remington 870" then
+        fireRate = 0.45
+    end
+
+    local lastShotTime = lastAutoShotByWeapon[weapon.Name] or 0
+    if (tick() - lastShotTime) < fireRate then return end
+    lastAutoShotByWeapon[weapon.Name] = tick()
+
+    performAutoShot(weapon)
+end))
 
 ----------------------------------------------------------------
 -- NOCLIP (só paredes: o chão continua sólido)
@@ -503,7 +839,6 @@ noclipParams.FilterType = Enum.RaycastFilterType.Exclude
 local floorParams = RaycastParams.new()
 floorParams.FilterType = Enum.RaycastFilterType.Exclude
 
--- faixa vertical (embaixo, em cima) que a peça ocupa no mundo
 local function partRange(p)
     local cf, size = p.CFrame, p.Size
     local r = (math.abs(cf.RightVector.Y) * size.X
@@ -512,7 +847,6 @@ local function partRange(p)
     return cf.Position.Y - r, cf.Position.Y + r
 end
 
--- acha a peça sólida embaixo de um ponto (ignora peças já sem colisão)
 local function floorUnder(origin, char)
     local ignore = { char }
     for _ = 1, 5 do
@@ -540,7 +874,6 @@ local function applyNoclip()
     local root = char:FindFirstChild("HumanoidRootPart")
     local hum = char:FindFirstChildOfClass("Humanoid")
 
-    -- 1) corpo sem colisão (atravessa paredes)
     for _, part in ipairs(char:GetDescendants()) do
         if part:IsA("BasePart") then
             if charOriginal[part] == nil then
@@ -553,7 +886,6 @@ local function applyNoclip()
     if not root then return end
     local rootPos = root.Position
 
-    -- 2) protege o chão: tudo que está embaixo de você e logo à frente
     local protected = {}
     local origins = {}
     for _, off in ipairs(floorOffsets) do
@@ -574,7 +906,6 @@ local function applyNoclip()
         end
     end
 
-    -- 3) paredes ao redor: só peças que cruzam a altura do corpo
     noclipParams.FilterDescendantsInstances = { char }
     local ok, nearby = pcall(function()
         return workspace:GetPartBoundsInRadius(rootPos, 7, noclipParams)
@@ -588,7 +919,6 @@ local function applyNoclip()
             local isCharacter = model and model:FindFirstChildOfClass("Humanoid")
             if not isCharacter then
                 local bottom, top = partRange(p)
-                -- chão (topo abaixo dos pés) e teto (base acima da cabeça) ficam sólidos
                 if top > rootY - 1.5 and bottom < rootY + 3 then
                     worldOriginal[p] = true
                     p.CanCollide = false
@@ -642,7 +972,7 @@ track(UserInputService.JumpRequest:Connect(function()
 end))
 
 ----------------------------------------------------------------
--- TROCAR ARMAS (fica alternando entre todas as armas que você tem)
+-- TROCAR ARMAS
 ----------------------------------------------------------------
 local swapAccum = 0
 local swapIndex = 0
@@ -690,7 +1020,7 @@ track(RunService.Heartbeat:Connect(function(dt)
 end))
 
 ----------------------------------------------------------------
--- SPEED (velocidade de andar ajustável)
+-- SPEED
 ----------------------------------------------------------------
 local originalSpeed = 16
 
@@ -704,7 +1034,6 @@ local function restoreSpeed()
     if hum then hum.WalkSpeed = originalSpeed end
 end
 
--- reaplica todo frame, porque o jogo pode resetar o WalkSpeed
 track(RunService.Heartbeat:Connect(function()
     if not State.Speed then return end
     local hum = getHumanoid()
@@ -753,7 +1082,6 @@ mainGrad.Parent = main
 local mainScale = Instance.new("UIScale")
 mainScale.Parent = main
 
--- barra do topo (arrasta o menu)
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
 topBar.Size = UDim2.new(1, 0, 0, TOP)
@@ -768,7 +1096,6 @@ local topGrad = Instance.new("UIGradient")
 topGrad.Color = ColorSequence.new(Color3.fromRGB(196, 84, 255), Color3.fromRGB(122, 36, 255))
 topGrad.Parent = topBar
 
--- tampa os cantos de baixo do cabeçalho (só os de cima ficam redondos)
 local topFill = Instance.new("Frame")
 topFill.Size = UDim2.new(1, 0, 0.5, 0)
 topFill.Position = UDim2.fromScale(0, 0.5)
@@ -804,7 +1131,6 @@ minimizeBtn.Text = "-"
 minimizeBtn.Parent = topBar
 Instance.new("UICorner", minimizeBtn).CornerRadius = UDim.new(0, 6)
 
--- cadeado: trava o menu no lugar (não deixa arrastar)
 local menuLocked = false
 
 local lockBtn = Instance.new("TextButton")
@@ -840,7 +1166,6 @@ vLine.BackgroundColor3 = LINE
 vLine.BorderSizePixel = 0
 vLine.Parent = main
 
--- barra lateral com as abas, uma embaixo da outra
 local sidebar = Instance.new("Frame")
 sidebar.Name = "Sidebar"
 sidebar.Size = UDim2.new(0, SIDE, 1, -(TOP + 1))
@@ -1016,146 +1341,94 @@ local function makeSwitch(page, text, callback, default)
     return row
 end
 
+-- linha com "-  valor  +"
+local function makeStepper(page, labelText, labelWidth, getText, onMinus, onPlus)
+    local row, lbl = makeRow(page)
+    lbl.Size = UDim2.new(0, labelWidth, 1, 0)
+    lbl.Text = labelText
+
+    local function btn(text, xOffset)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.fromOffset(30, 24)
+        b.Position = UDim2.new(1, xOffset, 0.5, -12)
+        b.BackgroundColor3 = ACCENT
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 16
+        b.TextColor3 = Color3.new(1, 1, 1)
+        b.Text = text
+        b.AutoButtonColor = true
+        b.Parent = row
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+        return b
+    end
+
+    local minus = btn("-", -112)
+    local plus = btn("+", -42)
+
+    local value = Instance.new("TextLabel")
+    value.Size = UDim2.fromOffset(34, 24)
+    value.Position = UDim2.new(1, -80, 0.5, -12)
+    value.BackgroundTransparency = 1
+    value.Font = Enum.Font.GothamBold
+    value.TextSize = 13
+    value.TextColor3 = TEXT
+    value.Text = getText()
+    value.Parent = row
+
+    minus.MouseButton1Click:Connect(function()
+        onMinus()
+        value.Text = getText()
+    end)
+    plus.MouseButton1Click:Connect(function()
+        onPlus()
+        value.Text = getText()
+    end)
+    return row
+end
+
 ----------------------------------------------------------------
 -- ABA: Main
 ----------------------------------------------------------------
 local mainPage = createTab("Main")
 
-makeSwitch(mainPage, "Aimbot", function(v)
+makeSwitch(mainPage, "Aimbot (Silent)", function(v)
     State.Aimbot = v
     fovCircle.Visible = v
+    if not v then
+        currentTarget = nil
+        smoothedTargetPosition = nil
+    end
 end)
 
--- força da mira (1 = suave ... 10 = trava na hora)
-local forceRow, forceLbl = makeRow(mainPage)
-forceLbl.Size = UDim2.new(0, 100, 1, 0)
-forceLbl.Text = "Força da mira"
+makeSwitch(mainPage, "Autoshoot", function(v)
+    State.Autoshoot = v
+end)
 
-local function forceButton(text, xOffset)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(30, 24)
-    b.Position = UDim2.new(1, xOffset, 0.5, -12)
-    b.BackgroundColor3 = ACCENT
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 16
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Text = text
-    b.AutoButtonColor = true
-    b.Parent = forceRow
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-    return b
+-- força da mira (1 = suave ... 10 = instantâneo)
+local function forceLevel()
+    return math.floor(State.Smooth * 10 + 0.5)
 end
-
-local forceMinus = forceButton("-", -112)
-local forcePlus = forceButton("+", -42)
-
-local forceValue = Instance.new("TextLabel")
-forceValue.Size = UDim2.fromOffset(34, 24)
-forceValue.Position = UDim2.new(1, -80, 0.5, -12)
-forceValue.BackgroundTransparency = 1
-forceValue.Font = Enum.Font.GothamBold
-forceValue.TextSize = 13
-forceValue.TextColor3 = TEXT
-forceValue.Text = tostring(math.floor(State.Smooth * 10 + 0.5))
-forceValue.Parent = forceRow
-
 local function setForce(level)
-    level = math.clamp(level, 1, 10)
-    State.Smooth = level / 10
-    forceValue.Text = tostring(level)
+    State.Smooth = math.clamp(level, 1, 10) / 10
 end
+makeStepper(mainPage, "Força da mira", 100,
+    function() return tostring(forceLevel()) end,
+    function() setForce(forceLevel() - 1) end,
+    function() setForce(forceLevel() + 1) end)
 
-forceMinus.MouseButton1Click:Connect(function()
-    setForce(math.floor(State.Smooth * 10 + 0.5) - 1)
-end)
-forcePlus.MouseButton1Click:Connect(function()
-    setForce(math.floor(State.Smooth * 10 + 0.5) + 1)
-end)
+-- distância máxima (studs)
+makeStepper(mainPage, "Distância máx.", 100,
+    function() return tostring(State.AimDist) end,
+    function() State.AimDist = math.clamp(State.AimDist - State.AimDistStep, State.AimDistMin, State.AimDistMax) end,
+    function() State.AimDist = math.clamp(State.AimDist + State.AimDistStep, State.AimDistMin, State.AimDistMax) end)
 
--- distância máxima do aimbot (em studs)
-local distRow, distLbl = makeRow(mainPage)
-distLbl.Size = UDim2.new(0, 100, 1, 0)
-distLbl.Text = "Distância máx."
+-- FOV
+makeStepper(mainPage, "FOV", 60,
+    function() return tostring(State.FOV) end,
+    function() State.FOV = math.clamp(State.FOV - State.Step, State.MinFOV, State.MaxFOV); updateFOVCircle() end,
+    function() State.FOV = math.clamp(State.FOV + State.Step, State.MinFOV, State.MaxFOV); updateFOVCircle() end)
 
-local function distButton(text, xOffset)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(30, 24)
-    b.Position = UDim2.new(1, xOffset, 0.5, -12)
-    b.BackgroundColor3 = ACCENT
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 16
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Text = text
-    b.AutoButtonColor = true
-    b.Parent = distRow
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-    return b
-end
-
-local distMinus = distButton("-", -112)
-local distPlus = distButton("+", -42)
-
-local distValue = Instance.new("TextLabel")
-distValue.Size = UDim2.fromOffset(34, 24)
-distValue.Position = UDim2.new(1, -80, 0.5, -12)
-distValue.BackgroundTransparency = 1
-distValue.Font = Enum.Font.GothamBold
-distValue.TextSize = 13
-distValue.TextColor3 = TEXT
-distValue.Text = tostring(State.AimDist)
-distValue.Parent = distRow
-
-local function setAimDist(v)
-    State.AimDist = math.clamp(v, State.AimDistMin, State.AimDistMax)
-    distValue.Text = tostring(State.AimDist)
-end
-
-distMinus.MouseButton1Click:Connect(function() setAimDist(State.AimDist - State.AimDistStep) end)
-distPlus.MouseButton1Click:Connect(function() setAimDist(State.AimDist + State.AimDistStep) end)
-
--- linha do FOV
-local fovRow, fovLbl = makeRow(mainPage)
-fovLbl.Size = UDim2.new(0, 60, 1, 0)
-fovLbl.Text = "FOV"
-
-local function smallButton(text, xOffset)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(30, 24)
-    b.Position = UDim2.new(1, xOffset, 0.5, -12)
-    b.BackgroundColor3 = ACCENT
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 16
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Text = text
-    b.AutoButtonColor = true
-    b.Parent = fovRow
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-    return b
-end
-
-local minus = smallButton("-", -112)
-local plus = smallButton("+", -42)
-
-local fovValue = Instance.new("TextLabel")
-fovValue.Size = UDim2.fromOffset(34, 24)
-fovValue.Position = UDim2.new(1, -80, 0.5, -12)
-fovValue.BackgroundTransparency = 1
-fovValue.Font = Enum.Font.GothamBold
-fovValue.TextSize = 13
-fovValue.TextColor3 = TEXT
-fovValue.Text = tostring(State.FOV)
-fovValue.Parent = fovRow
-
-local function setFOV(v)
-    State.FOV = math.clamp(v, State.MinFOV, State.MaxFOV)
-    fovValue.Text = tostring(State.FOV)
-    updateFOVCircle()
-end
-
-minus.MouseButton1Click:Connect(function() setFOV(State.FOV - State.Step) end)
-plus.MouseButton1Click:Connect(function() setFOV(State.FOV + State.Step) end)
-
--- linha de cor do FOV
+-- cor do FOV
 local colorRow, colorLbl = makeRow(mainPage)
 colorLbl.Size = UDim2.new(0, 70, 1, 0)
 colorLbl.Text = "Cor FOV"
@@ -1200,10 +1473,7 @@ end
 
 selectColor(1)
 
-
-
--- TROCAR ARMAS (tudo junto: chave + lista de armas + botão diminuir/abrir)
--- nenhuma arma marcada = troca entre todas
+-- TROCAR ARMAS (chave + lista de armas + botão diminuir/abrir)
 local weaponList
 local refreshWeaponList
 
@@ -1213,7 +1483,6 @@ local swapSwitchRow = makeSwitch(mainPage, "Trocar armas", function(v)
     if v and refreshWeaponList then refreshWeaponList() end
 end)
 
--- botão "-" (diminuir) / "+" (abrir) na própria linha
 local collapseBtn = Instance.new("TextButton")
 collapseBtn.Size = UDim2.fromOffset(30, 24)
 collapseBtn.Position = UDim2.new(1, -96, 0.5, -12)
@@ -1225,7 +1494,6 @@ collapseBtn.Text = "-"
 collapseBtn.Parent = swapSwitchRow
 Instance.new("UICorner", collapseBtn).CornerRadius = UDim.new(0, 6)
 
--- grupo que encolhe/abre
 local swapGroup = Instance.new("Frame")
 swapGroup.Name = "SwapGroup"
 swapGroup.Size = UDim2.new(1, 0, 0, 0)
@@ -1282,7 +1550,6 @@ refreshWeaponList = function()
         end
     end
 
-    -- remove da seleção armas que você não tem mais
     for name in pairs(State.SwapSelected) do
         if not seen[name] then State.SwapSelected[name] = nil end
     end
@@ -1346,46 +1613,10 @@ makeSwitch(playerPage, "Speed", function(v)
     end
 end)
 
--- linha da velocidade (- valor +)
-local speedRow, speedLbl = makeRow(playerPage)
-speedLbl.Size = UDim2.new(0, 90, 1, 0)
-speedLbl.Text = "Velocidade"
-
-local function speedButton(text, xOffset)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.fromOffset(30, 24)
-    b.Position = UDim2.new(1, xOffset, 0.5, -12)
-    b.BackgroundColor3 = ACCENT
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 16
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Text = text
-    b.AutoButtonColor = true
-    b.Parent = speedRow
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-    return b
-end
-
-local speedMinus = speedButton("-", -112)
-local speedPlus = speedButton("+", -42)
-
-local speedValue = Instance.new("TextLabel")
-speedValue.Size = UDim2.fromOffset(34, 24)
-speedValue.Position = UDim2.new(1, -80, 0.5, -12)
-speedValue.BackgroundTransparency = 1
-speedValue.Font = Enum.Font.GothamBold
-speedValue.TextSize = 13
-speedValue.TextColor3 = TEXT
-speedValue.Text = tostring(State.SpeedValue)
-speedValue.Parent = speedRow
-
-local function setSpeed(v)
-    State.SpeedValue = math.clamp(v, State.MinSpeed, State.MaxSpeed)
-    speedValue.Text = tostring(State.SpeedValue)
-end
-
-speedMinus.MouseButton1Click:Connect(function() setSpeed(State.SpeedValue - State.SpeedStep) end)
-speedPlus.MouseButton1Click:Connect(function() setSpeed(State.SpeedValue + State.SpeedStep) end)
+makeStepper(playerPage, "Velocidade", 90,
+    function() return tostring(State.SpeedValue) end,
+    function() State.SpeedValue = math.clamp(State.SpeedValue - State.SpeedStep, State.MinSpeed, State.MaxSpeed) end,
+    function() State.SpeedValue = math.clamp(State.SpeedValue + State.SpeedStep, State.MinSpeed, State.MaxSpeed) end)
 
 makeSwitch(playerPage, "Noclip", function(v)
     State.Noclip = v
@@ -1397,13 +1628,9 @@ makeSwitch(playerPage, "Pulo infinito", function(v)
 end)
 
 ----------------------------------------------------------------
--- ABA: Log
+-- ABA: Log (opções do aimbot)
 ----------------------------------------------------------------
 local logPage = createTab("Log")
-
-makeSwitch(logPage, "Mira automática", function(v)
-    State.AimAlways = v
-end, true)
 
 makeSwitch(logPage, "Team Check", function(v)
     State.TeamCheck = v
@@ -1427,6 +1654,14 @@ end, true)
 
 makeSwitch(logPage, "Ignorar Inmates", function(v)
     State.IgnoreInmates = v
+end, true)
+
+makeSwitch(logPage, "Ignorar amigos", function(v)
+    State.FriendCheck = v
+end, true)
+
+makeSwitch(logPage, "Ignorar ForceField", function(v)
+    State.ForceFieldCheck = v
 end, true)
 
 ----------------------------------------------------------------
@@ -1489,7 +1724,6 @@ minimizeBtn.MouseButton1Click:Connect(function()
     setMenuOpen(false)
 end)
 
--- botão "+" arrastável (clique curto abre o menu)
 do
     local dragging, moved, dragStart, startPos = false, false, nil, nil
 
@@ -1528,9 +1762,6 @@ do
     end))
 end
 
-----------------------------------------------------------------
--- ARRASTAR MENU (pela barra do topo)
-----------------------------------------------------------------
 do
     local dragging, dragStart, startPos = false, nil, nil
 
@@ -1563,7 +1794,6 @@ do
     end))
 end
 
--- abrir/fechar com RightShift
 track(UserInputService.InputBegan:Connect(function(input, processed)
     if processed then return end
     if input.KeyCode == Enum.KeyCode.RightShift then
@@ -1577,13 +1807,16 @@ end))
 env.KilluaHubCleanup = function()
     State.ESP = false
     State.Aimbot = false
+    State.Autoshoot = false
     State.InfJump = false
     State.Noclip = false
     State.SwapWeapons = false
     State.Speed = false
+    env.KilluaAimToken = nil -- desliga o hook e o loop de alvo
+    currentTarget = nil
+    smoothedTargetPosition = nil
     pcall(restoreSpeed)
     pcall(restoreNoclip)
-    pcall(function() RunService:UnbindFromRenderStep("KilluaAimbot") end)
     for _, c in ipairs(connections) do
         pcall(function() c:Disconnect() end)
     end

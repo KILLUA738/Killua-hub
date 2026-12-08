@@ -1,6 +1,6 @@
 --[[
     Killua Hub | Prison Life
-    Menu em abas (lista lateral): Main, ESP, Player, Log, Créditos
+    Menu em abas (lista lateral): Main, Aimbot, ESP, Player, Créditos
     Aimbot: agora é SILENT AIM (redireciona o raycast do tiro) + FOV que segue o mouse
     (no celular o FOV fica no centro da tela). Não mexe na câmera.
     Botão "-" no topo fecha o menu (vira um "+" arrastável); RightShift também abre/fecha
@@ -49,22 +49,29 @@ local State = {
     MinFOV = 30,
     MaxFOV = 400,
     Step = 10,
-    Smooth = 1, -- 10 = ponto de mira instantâneo; menor = mais suave
+    Smoothing = 0, -- 0 = instantâneo; 1 = bem suave
     AimDist = 150,
     AimDistMin = 25,
     AimDistMax = 1000,
     AimDistStep = 25,
-    AimHead = true,
+    TargetPart = "Head", -- Head, HumanoidRootPart, Torso, Random
+    AimMode = "FOV", -- FOV ou Distance
     Predict = true,
     Lead = 0.06,
     TeamCheck = true,
     WallCheck = true,
     IgnoreDowned = true,
-    IgnoreInmates = true,
     FriendCheck = true,
     ForceFieldCheck = true,
+    HostileCheck = false,
+    TrespassCheck = false,
+    TargetTeams = { Inmates = false, Guards = true, Criminals = true },
+    TargetOnPlayer = {},
+    IgnoreTargets = {},
     HitChance = 100,
     Method = "Raycast",
+    FOVEnabled = true,
+    FOVThickness = 2,
 }
 
 local connections = {}
@@ -384,6 +391,14 @@ local function isVisible(part, char)
     return false
 end
 
+local function matchesList(list, plr)
+    local n = string.lower(plr.Name)
+    for _, name in ipairs(list) do
+        if string.lower(name) == n then return true end
+    end
+    return false
+end
+
 local friendCache = {}
 local function isFriend(plr)
     local cached = friendCache[plr.UserId]
@@ -408,8 +423,28 @@ local function isValidTarget(plr)
         return false
     end
 
-    if State.IgnoreInmates and plr.Team ~= nil and string.lower(plr.Team.Name) == "inmates" then
+    if #State.IgnoreTargets > 0 and matchesList(State.IgnoreTargets, plr) then
         return false
+    end
+
+    if plr.Team ~= nil and State.TargetTeams[plr.Team.Name] == false then
+        return false
+    end
+
+    if State.HostileCheck or State.TrespassCheck then
+        local localTeam = LocalPlayer.Team and LocalPlayer.Team.Name
+        local targetTeam = plr.Team and plr.Team.Name
+        if (localTeam == "Guards" or localTeam == "Criminals") and targetTeam == "Inmates" then
+            local hostile = char:GetAttribute("Hostile")
+            local trespass = char:GetAttribute("Trespassing")
+            if State.HostileCheck and State.TrespassCheck then
+                if not hostile and not trespass then return false end
+            elseif State.HostileCheck then
+                if not hostile then return false end
+            elseif State.TrespassCheck then
+                if not trespass then return false end
+            end
+        end
     end
 
     if State.ForceFieldCheck and char:FindFirstChildOfClass("ForceField") then
@@ -430,42 +465,68 @@ local function isValidTarget(plr)
     return true
 end
 
+local RandomPartNames = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg", "HumanoidRootPart" }
+local CurrentRandomPart = "HumanoidRootPart"
+
+task.spawn(function()
+    while env.KilluaAimToken == token do
+        if State.TargetPart == "Random" then
+            CurrentRandomPart = RandomPartNames[math.random(1, #RandomPartNames)]
+        end
+        task.wait(0.5)
+    end
+end)
+
 local function getAimPart(char)
-    local name = State.AimHead and "Head" or "HumanoidRootPart"
-    return char:FindFirstChild(name) or char:FindFirstChild("HumanoidRootPart")
+    local name = State.TargetPart == "Random" and CurrentRandomPart or State.TargetPart
+    return char:FindFirstChild(name)
+        or (name == "Torso" and char:FindFirstChild("UpperTorso"))
+        or char:FindFirstChild("HumanoidRootPart")
 end
 
--- dentro do FOV, escolhe o alvo mais perto de você (mundo)
+local function onScreenInfo(part, center)
+    local sp, on = Camera:WorldToViewportPoint(part.Position)
+    return on, (Vector2.new(sp.X, sp.Y) - center).Magnitude
+end
+
+-- escolhe o alvo conforme o modo (FOV / Distância) ou a lista de alvos fixos
 local function getClosestTarget()
     local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     if not localRoot then return nil end
 
     Camera = workspace.CurrentCamera
     local center = getAimCenter()
+    local onlyList = #State.TargetOnPlayer > 0
 
-    local closest, shortest = nil, math.huge
+    local best, bestScore = nil, math.huge
     for _, plr in ipairs(Players:GetPlayers()) do
-        if isValidTarget(plr) then
+        if (not onlyList or matchesList(State.TargetOnPlayer, plr)) and isValidTarget(plr) then
             local char = plr.Character
             local part = getAimPart(char)
             if part then
                 local worldDist = (part.Position - localRoot.Position).Magnitude
-                if worldDist <= State.AimDist and worldDist < shortest then
-                    local screenPos, onScreen = Camera:WorldToViewportPoint(part.Position)
-                    if onScreen then
-                        local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
-                        if screenDist <= State.FOV then
-                            if not State.WallCheck or isVisible(part, char) then
-                                closest = part
-                                shortest = worldDist
-                            end
+                if worldDist <= State.AimDist then
+                    local score = nil
+                    if onlyList then
+                        local on, d = onScreenInfo(part, center)
+                        if on then score = d end
+                    elseif State.AimMode == "Distance" then
+                        score = worldDist
+                    else
+                        local on, d = onScreenInfo(part, center)
+                        if on and d <= State.FOV then score = worldDist end
+                    end
+
+                    if score and score < bestScore then
+                        if not State.WallCheck or isVisible(part, char) then
+                            best, bestScore = part, score
                         end
                     end
                 end
             end
         end
     end
-    return closest
+    return best
 end
 
 -- loop de seleção de alvo
@@ -483,7 +544,7 @@ end)
 
 -- FOV + ponto de mira suavizado (com previsão de movimento)
 track(RunService.RenderStepped:Connect(function(dt)
-    fovCircle.Visible = State.Aimbot
+    fovCircle.Visible = State.Aimbot and State.FOVEnabled
     if State.Aimbot then
         local c = getAimCenter()
         fovCircle.Position = UDim2.fromOffset(c.X, c.Y)
@@ -500,7 +561,7 @@ track(RunService.RenderStepped:Connect(function(dt)
         if not smoothedTargetPosition then
             smoothedTargetPosition = goal
         else
-            local tau = (1 - State.Smooth) * MaxSmoothTime
+            local tau = State.Smoothing * MaxSmoothTime
             local alpha = 1
             if tau > 0.0001 then
                 alpha = 1 - math.exp(-dt / tau)
@@ -1391,45 +1452,233 @@ end
 ----------------------------------------------------------------
 local mainPage = createTab("Main")
 
-makeSwitch(mainPage, "Aimbot (Silent)", function(v)
+local aimPage = createTab("Aimbot")
+
+-- botão que alterna entre opções {rótulo, valor}
+local function makeCycle(page, labelText, options, getCurrent, onSet)
+    local row, lbl = makeRow(page)
+    lbl.Size = UDim2.new(0, 100, 1, 0)
+    lbl.Text = labelText
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromOffset(124, 24)
+    btn.Position = UDim2.new(1, -136, 0.5, -12)
+    btn.BackgroundColor3 = ACCENT
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.AutoButtonColor = true
+    btn.Parent = row
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+    local function labelOf(value)
+        for _, o in ipairs(options) do
+            if o[2] == value then return o[1] end
+        end
+        return tostring(value)
+    end
+    btn.Text = labelOf(getCurrent())
+
+    btn.MouseButton1Click:Connect(function()
+        local idx = 1
+        for i, o in ipairs(options) do
+            if o[2] == getCurrent() then
+                idx = i
+                break
+            end
+        end
+        local nextOpt = options[(idx % #options) + 1]
+        onSet(nextOpt[2])
+        btn.Text = nextOpt[1]
+    end)
+    return row
+end
+
+local function resolvePlayerName(text)
+    text = string.lower((text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    if text == "" then return nil end
+    local partial
+    for _, p in ipairs(Players:GetPlayers()) do
+        local n, d = string.lower(p.Name), string.lower(p.DisplayName)
+        if n == text or d == text then return p.Name end
+        if not partial and (n:find(text, 1, true) or d:find(text, 1, true)) then
+            partial = p.Name
+        end
+    end
+    return partial or text
+end
+
+-- lista de nomes: caixa de texto + Add + Limpar, e a lista com botão "x"
+local function makePlayerList(page, titleText, list)
+    local row, lbl = makeRow(page)
+    lbl:Destroy()
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, -136, 0, 26)
+    box.Position = UDim2.fromOffset(8, 7)
+    box.BackgroundColor3 = ACCENT_SOFT
+    box.Font = Enum.Font.GothamMedium
+    box.TextSize = 12
+    box.TextColor3 = TEXT
+    box.PlaceholderText = titleText
+    box.PlaceholderColor3 = MUTED
+    box.Text = ""
+    box.ClearTextOnFocus = false
+    box.TextXAlignment = Enum.TextXAlignment.Left
+    box.Parent = row
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+    local boxPad = Instance.new("UIPadding")
+    boxPad.PaddingLeft = UDim.new(0, 6)
+    boxPad.Parent = box
+
+    local function smallBtn(text, xOffset, width)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.fromOffset(width, 24)
+        b.Position = UDim2.new(1, xOffset, 0.5, -12)
+        b.BackgroundColor3 = ACCENT
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 12
+        b.TextColor3 = Color3.new(1, 1, 1)
+        b.Text = text
+        b.AutoButtonColor = true
+        b.Parent = row
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+        return b
+    end
+
+    local addBtn = smallBtn("Add", -120, 44)
+    local clearBtn = smallBtn("Limpar", -68, 52)
+
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, 0, 0, 0)
+    container.AutomaticSize = Enum.AutomaticSize.Y
+    container.BackgroundTransparency = 1
+    container.BorderSizePixel = 0
+    container.LayoutOrder = nextOrder()
+    container.Parent = page
+
+    local containerLayout = Instance.new("UIListLayout")
+    containerLayout.Padding = UDim.new(0, 6)
+    containerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    containerLayout.Parent = container
+
+    local function refresh()
+        for _, c in ipairs(container:GetChildren()) do
+            if c:IsA("GuiObject") then c:Destroy() end
+        end
+        for i, name in ipairs(list) do
+            local r, l = makeRow(container, 30)
+            l.Text = name
+            l.TextSize = 13
+
+            local x = Instance.new("TextButton")
+            x.Size = UDim2.fromOffset(28, 22)
+            x.Position = UDim2.new(1, -38, 0.5, -11)
+            x.BackgroundColor3 = ACCENT
+            x.Font = Enum.Font.GothamBold
+            x.TextSize = 13
+            x.TextColor3 = Color3.new(1, 1, 1)
+            x.Text = "x"
+            x.Parent = r
+            Instance.new("UICorner", x).CornerRadius = UDim.new(0, 6)
+            x.MouseButton1Click:Connect(function()
+                table.remove(list, i)
+                refresh()
+            end)
+        end
+    end
+
+    local function addName()
+        local name = resolvePlayerName(box.Text)
+        if not name then return end
+        for _, existing in ipairs(list) do
+            if string.lower(existing) == string.lower(name) then
+                box.Text = ""
+                return
+            end
+        end
+        table.insert(list, name)
+        box.Text = ""
+        refresh()
+    end
+
+    addBtn.MouseButton1Click:Connect(addName)
+    box.FocusLost:Connect(function(enter)
+        if enter then addName() end
+    end)
+    clearBtn.MouseButton1Click:Connect(function()
+        table.clear(list)
+        refresh()
+    end)
+    refresh()
+end
+
+-- principal
+makeSwitch(aimPage, "Aimbot (Silent)", function(v)
     State.Aimbot = v
-    fovCircle.Visible = v
     if not v then
         currentTarget = nil
         smoothedTargetPosition = nil
     end
 end)
 
-makeSwitch(mainPage, "Autoshoot", function(v)
+makeSwitch(aimPage, "Autoshoot", function(v)
     State.Autoshoot = v
 end)
 
--- força da mira (1 = suave ... 10 = instantâneo)
-local function forceLevel()
-    return math.floor(State.Smooth * 10 + 0.5)
-end
-local function setForce(level)
-    State.Smooth = math.clamp(level, 1, 10) / 10
-end
-makeStepper(mainPage, "Força da mira", 100,
-    function() return tostring(forceLevel()) end,
-    function() setForce(forceLevel() - 1) end,
-    function() setForce(forceLevel() + 1) end)
+makeCycle(aimPage, "Método", {
+    { "Raycast", "Raycast" },
+    { "FindPartOnRay", "FindPartOnRay" },
+    { "RayIgnoreList", "FindPartOnRayWithIgnoreList" },
+    { "RayWhitelist", "FindPartOnRayWithWhitelist" },
+}, function() return State.Method end, function(v) State.Method = v end)
 
--- distância máxima (studs)
-makeStepper(mainPage, "Distância máx.", 100,
+makeCycle(aimPage, "Parte alvo", {
+    { "Head", "Head" },
+    { "HumanoidRootPart", "HumanoidRootPart" },
+    { "Torso", "Torso" },
+    { "Random", "Random" },
+}, function() return State.TargetPart end, function(v) State.TargetPart = v end)
+
+makeCycle(aimPage, "Modo de mira", {
+    { "FOV", "FOV" },
+    { "Distância", "Distance" },
+}, function() return State.AimMode end, function(v) State.AimMode = v end)
+
+makeStepper(aimPage, "Hit chance", 100,
+    function() return State.HitChance .. "%" end,
+    function() State.HitChance = math.clamp(State.HitChance - 5, 0, 100) end,
+    function() State.HitChance = math.clamp(State.HitChance + 5, 0, 100) end)
+
+local function stepSmoothing(delta)
+    State.Smoothing = math.clamp(math.floor((State.Smoothing + delta) * 10 + 0.5) / 10, 0, 1)
+end
+makeStepper(aimPage, "Smoothing", 100,
+    function() return string.format("%.1f", State.Smoothing) end,
+    function() stepSmoothing(-0.1) end,
+    function() stepSmoothing(0.1) end)
+
+makeStepper(aimPage, "Distância máx.", 110,
     function() return tostring(State.AimDist) end,
     function() State.AimDist = math.clamp(State.AimDist - State.AimDistStep, State.AimDistMin, State.AimDistMax) end,
     function() State.AimDist = math.clamp(State.AimDist + State.AimDistStep, State.AimDistMin, State.AimDistMax) end)
 
 -- FOV
-makeStepper(mainPage, "FOV", 60,
+makeSwitch(aimPage, "Mostrar FOV", function(v)
+    State.FOVEnabled = v
+end, true)
+
+makeStepper(aimPage, "Raio do FOV", 100,
     function() return tostring(State.FOV) end,
     function() State.FOV = math.clamp(State.FOV - State.Step, State.MinFOV, State.MaxFOV); updateFOVCircle() end,
     function() State.FOV = math.clamp(State.FOV + State.Step, State.MinFOV, State.MaxFOV); updateFOVCircle() end)
 
--- cor do FOV
-local colorRow, colorLbl = makeRow(mainPage)
+makeStepper(aimPage, "Espessura FOV", 110,
+    function() return tostring(State.FOVThickness) end,
+    function() State.FOVThickness = math.clamp(State.FOVThickness - 1, 1, 6); fovStroke.Thickness = State.FOVThickness end,
+    function() State.FOVThickness = math.clamp(State.FOVThickness + 1, 1, 6); fovStroke.Thickness = State.FOVThickness end)
+
+local colorRow, colorLbl = makeRow(aimPage)
 colorLbl.Size = UDim2.new(0, 70, 1, 0)
 colorLbl.Text = "Cor FOV"
 
@@ -1472,6 +1721,25 @@ for i, c in ipairs(FOVColors) do
 end
 
 selectColor(1)
+
+-- checagens
+makeSwitch(aimPage, "Team Check", function(v) State.TeamCheck = v end, true)
+makeSwitch(aimPage, "Visible Check (parede)", function(v) State.WallCheck = v end, true)
+makeSwitch(aimPage, "Ignorar amigos", function(v) State.FriendCheck = v end, true)
+makeSwitch(aimPage, "Ignorar ForceField", function(v) State.ForceFieldCheck = v end, true)
+makeSwitch(aimPage, "Ignorar caídos", function(v) State.IgnoreDowned = v end, true)
+makeSwitch(aimPage, "Prever movimento", function(v) State.Predict = v end, true)
+makeSwitch(aimPage, "Hostile Check", function(v) State.HostileCheck = v end, false)
+makeSwitch(aimPage, "Trespass Check", function(v) State.TrespassCheck = v end, false)
+
+-- times alvo
+makeSwitch(aimPage, "Mirar Inmates", function(v) State.TargetTeams.Inmates = v end, State.TargetTeams.Inmates)
+makeSwitch(aimPage, "Mirar Guards", function(v) State.TargetTeams.Guards = v end, State.TargetTeams.Guards)
+makeSwitch(aimPage, "Mirar Criminals", function(v) State.TargetTeams.Criminals = v end, State.TargetTeams.Criminals)
+
+-- jogadores específicos
+makePlayerList(aimPage, "Mirar só em (nome)", State.TargetOnPlayer)
+makePlayerList(aimPage, "Ignorar jogador (nome)", State.IgnoreTargets)
 
 -- TROCAR ARMAS (chave + lista de armas + botão diminuir/abrir)
 local weaponList
@@ -1626,43 +1894,6 @@ end)
 makeSwitch(playerPage, "Pulo infinito", function(v)
     State.InfJump = v
 end)
-
-----------------------------------------------------------------
--- ABA: Log (opções do aimbot)
-----------------------------------------------------------------
-local logPage = createTab("Log")
-
-makeSwitch(logPage, "Team Check", function(v)
-    State.TeamCheck = v
-end, true)
-
-makeSwitch(logPage, "Não mirar na parede", function(v)
-    State.WallCheck = v
-end, true)
-
-makeSwitch(logPage, "Ignorar caídos", function(v)
-    State.IgnoreDowned = v
-end, true)
-
-makeSwitch(logPage, "Mirar na cabeça", function(v)
-    State.AimHead = v
-end, true)
-
-makeSwitch(logPage, "Prever movimento", function(v)
-    State.Predict = v
-end, true)
-
-makeSwitch(logPage, "Ignorar Inmates", function(v)
-    State.IgnoreInmates = v
-end, true)
-
-makeSwitch(logPage, "Ignorar amigos", function(v)
-    State.FriendCheck = v
-end, true)
-
-makeSwitch(logPage, "Ignorar ForceField", function(v)
-    State.ForceFieldCheck = v
-end, true)
 
 ----------------------------------------------------------------
 -- ABA: Créditos

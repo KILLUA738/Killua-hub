@@ -222,6 +222,8 @@ end
 -- ANIMAÇÃO DE ABERTURA (roda depois da key, antes do menu)
 ----------------------------------------------------------------
 do
+    local introGui = nil
+
     local function runIntro()
         local Players = game:GetService("Players")
         local TweenService = game:GetService("TweenService")
@@ -243,6 +245,7 @@ do
         if not okParent or not gui.Parent then
             gui.Parent = CoreGui
         end
+        introGui = gui
 
         -- fundo escuro
         local overlay = Instance.new("Frame")
@@ -252,24 +255,23 @@ do
         overlay.BorderSizePixel = 0
         overlay.Parent = gui
 
-        -- conteúdo (o CanvasGroup deixa fazer fade de tudo junto)
-        local group = Instance.new("CanvasGroup")
-        group.AnchorPoint = Vector2.new(0.5, 0.5)
-        group.Position = UDim2.fromScale(0.5, 0.5)
-        group.Size = UDim2.fromOffset(340, 170)
-        group.BackgroundTransparency = 1
-        group.GroupTransparency = 1
-        group.Parent = gui
+        local box = Instance.new("Frame")
+        box.AnchorPoint = Vector2.new(0.5, 0.5)
+        box.Position = UDim2.fromScale(0.5, 0.5)
+        box.Size = UDim2.fromOffset(340, 170)
+        box.BackgroundTransparency = 1
+        box.Parent = gui
 
         -- moldura roxa que pulsa
         local ring = Instance.new("Frame")
         ring.Size = UDim2.fromScale(1, 1)
         ring.BackgroundTransparency = 1
-        ring.Parent = group
+        ring.Parent = box
         Instance.new("UICorner", ring).CornerRadius = UDim.new(0, 18)
         local ringStroke = Instance.new("UIStroke")
         ringStroke.Color = PURPLE
         ringStroke.Thickness = 2.5
+        ringStroke.Transparency = 1
         ringStroke.Parent = ring
 
         local title = Instance.new("TextLabel")
@@ -279,12 +281,13 @@ do
         title.Font = Enum.Font.GothamBold
         title.TextSize = 36
         title.TextColor3 = NEON
+        title.TextTransparency = 1
         title.Text = ""
-        title.Parent = group
+        title.Parent = box
         local titleStroke = Instance.new("UIStroke")
         titleStroke.Color = PURPLE
         titleStroke.Thickness = 2.5
-        titleStroke.Transparency = 0.35
+        titleStroke.Transparency = 1
         titleStroke.Parent = title
 
         local sub = Instance.new("TextLabel")
@@ -296,25 +299,28 @@ do
         sub.TextColor3 = SOFT
         sub.TextTransparency = 1
         sub.Text = "P R I S O N   L I F E"
-        sub.Parent = group
+        sub.Parent = box
 
         local barBg = Instance.new("Frame")
         barBg.AnchorPoint = Vector2.new(0.5, 0)
         barBg.Position = UDim2.new(0.5, 0, 0, 114)
         barBg.Size = UDim2.fromOffset(240, 6)
         barBg.BackgroundColor3 = Color3.fromRGB(40, 20, 70)
+        barBg.BackgroundTransparency = 1
         barBg.BorderSizePixel = 0
-        barBg.Parent = group
+        barBg.Parent = box
         Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
         local barStroke = Instance.new("UIStroke")
         barStroke.Color = PURPLE
         barStroke.Thickness = 1.5
+        barStroke.Transparency = 1
         barStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
         barStroke.Parent = barBg
 
         local fill = Instance.new("Frame")
         fill.Size = UDim2.fromScale(0, 1)
         fill.BackgroundColor3 = NEON
+        fill.BackgroundTransparency = 1
         fill.BorderSizePixel = 0
         fill.Parent = barBg
         Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
@@ -326,12 +332,32 @@ do
         status.Font = Enum.Font.GothamMedium
         status.TextSize = 12
         status.TextColor3 = SOFT
+        status.TextTransparency = 1
         status.Text = "Iniciando..."
-        status.Parent = group
+        status.Parent = box
+
+        -- {objeto, propriedade, valor visível}
+        local visible = {
+            { ringStroke, "Transparency", 0 },
+            { title, "TextTransparency", 0 },
+            { titleStroke, "Transparency", 0.35 },
+            { barBg, "BackgroundTransparency", 0 },
+            { barStroke, "Transparency", 0 },
+            { fill, "BackgroundTransparency", 0 },
+            { status, "TextTransparency", 0 },
+        }
+
+        local function fade(list, time, hide)
+            for _, item in ipairs(list) do
+                local target = hide and 1 or item[3]
+                TweenService:Create(item[1], TweenInfo.new(time), { [item[2]] = target }):Play()
+            end
+        end
 
         -- entrada
         TweenService:Create(overlay, TweenInfo.new(0.35), { BackgroundTransparency = 0.2 }):Play()
-        TweenService:Create(group, TweenInfo.new(0.35), { GroupTransparency = 0 }):Play()
+        fade(visible, 0.35, false)
+        task.wait(0.4)
 
         -- moldura pulsando
         TweenService:Create(ringStroke,
@@ -340,48 +366,46 @@ do
 
         -- título digitando
         local text = "KILLUA HUB"
-        task.wait(0.35)
         for i = 1, #text do
             title.Text = string.sub(text, 1, i)
             task.wait(0.07)
         end
         TweenService:Create(sub, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
 
-        -- barra de carregamento
-        local steps = { "Carregando módulos...", "Preparando menu...", "Quase lá..." }
-        local fillTween = TweenService:Create(fill,
+        -- barra de carregamento (a barra dura 1.5 s; os textos somam 1.65 s)
+        TweenService:Create(fill,
             TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
-            { Size = UDim2.fromScale(1, 1) })
-        fillTween:Play()
-        for _, step in ipairs(steps) do
+            { Size = UDim2.fromScale(1, 1) }):Play()
+        for _, step in ipairs({ "Carregando módulos...", "Preparando menu...", "Quase lá..." }) do
             status.Text = step
-            task.wait(0.5)
+            task.wait(0.55)
         end
-        fillTween.Completed:Wait()
 
         status.Text = "Pronto!"
         status.TextColor3 = NEON
         task.wait(0.35)
 
         -- saída
-        TweenService:Create(group, TweenInfo.new(0.5), { GroupTransparency = 1 }):Play()
-        local out = TweenService:Create(overlay, TweenInfo.new(0.5), { BackgroundTransparency = 1 })
-        out:Play()
-        out.Completed:Wait()
+        fade(visible, 0.5, true)
+        TweenService:Create(sub, TweenInfo.new(0.5), { TextTransparency = 1 }):Play()
+        TweenService:Create(overlay, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+        task.wait(0.6)
         gui:Destroy()
     end
 
-    -- se algo falhar, limpa a animação e o hub abre mesmo assim
-    if not pcall(runIntro) then
-        pcall(function()
-            local lp = game:GetService("Players").LocalPlayer
-            local parents = { lp:FindFirstChild("PlayerGui"), game:GetService("CoreGui") }
-            if gethui then table.insert(parents, gethui()) end
-            for _, parent in ipairs(parents) do
-                local leftover = parent and parent:FindFirstChild("KilluaIntro")
-                if leftover then leftover:Destroy() end
-            end
-        end)
+    -- roda em outra thread; se travar ou der erro, o hub abre mesmo assim
+    local done = false
+    task.spawn(function()
+        pcall(runIntro)
+        done = true
+    end)
+
+    local t0 = os.clock()
+    while not done and os.clock() - t0 < 6 do
+        task.wait(0.05)
+    end
+    if introGui then
+        pcall(function() introGui:Destroy() end)
     end
 end
 

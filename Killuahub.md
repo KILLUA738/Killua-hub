@@ -218,6 +218,173 @@ do
     end
 end
 
+----------------------------------------------------------------
+-- ANIMAÇÃO DE ABERTURA (roda depois da key, antes do menu)
+----------------------------------------------------------------
+do
+    local function runIntro()
+        local Players = game:GetService("Players")
+        local TweenService = game:GetService("TweenService")
+        local CoreGui = game:GetService("CoreGui")
+        local lp = Players.LocalPlayer
+
+        local PURPLE = Color3.fromRGB(170, 70, 255)
+        local NEON = Color3.fromRGB(255, 255, 255)
+        local SOFT = Color3.fromRGB(190, 170, 225)
+
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "KilluaIntro"
+        gui.ResetOnSpawn = false
+        gui.IgnoreGuiInset = true
+        gui.DisplayOrder = 1001
+        local okParent = pcall(function()
+            gui.Parent = (gethui and gethui()) or lp:WaitForChild("PlayerGui")
+        end)
+        if not okParent or not gui.Parent then
+            gui.Parent = CoreGui
+        end
+
+        -- fundo escuro
+        local overlay = Instance.new("Frame")
+        overlay.Size = UDim2.fromScale(1, 1)
+        overlay.BackgroundColor3 = Color3.fromRGB(8, 4, 16)
+        overlay.BackgroundTransparency = 1
+        overlay.BorderSizePixel = 0
+        overlay.Parent = gui
+
+        -- conteúdo (o CanvasGroup deixa fazer fade de tudo junto)
+        local group = Instance.new("CanvasGroup")
+        group.AnchorPoint = Vector2.new(0.5, 0.5)
+        group.Position = UDim2.fromScale(0.5, 0.5)
+        group.Size = UDim2.fromOffset(340, 170)
+        group.BackgroundTransparency = 1
+        group.GroupTransparency = 1
+        group.Parent = gui
+
+        -- moldura roxa que pulsa
+        local ring = Instance.new("Frame")
+        ring.Size = UDim2.fromScale(1, 1)
+        ring.BackgroundTransparency = 1
+        ring.Parent = group
+        Instance.new("UICorner", ring).CornerRadius = UDim.new(0, 18)
+        local ringStroke = Instance.new("UIStroke")
+        ringStroke.Color = PURPLE
+        ringStroke.Thickness = 2.5
+        ringStroke.Parent = ring
+
+        local title = Instance.new("TextLabel")
+        title.Size = UDim2.new(1, 0, 0, 50)
+        title.Position = UDim2.fromOffset(0, 18)
+        title.BackgroundTransparency = 1
+        title.Font = Enum.Font.GothamBold
+        title.TextSize = 36
+        title.TextColor3 = NEON
+        title.Text = ""
+        title.Parent = group
+        local titleStroke = Instance.new("UIStroke")
+        titleStroke.Color = PURPLE
+        titleStroke.Thickness = 2.5
+        titleStroke.Transparency = 0.35
+        titleStroke.Parent = title
+
+        local sub = Instance.new("TextLabel")
+        sub.Size = UDim2.new(1, 0, 0, 20)
+        sub.Position = UDim2.fromOffset(0, 68)
+        sub.BackgroundTransparency = 1
+        sub.Font = Enum.Font.GothamMedium
+        sub.TextSize = 13
+        sub.TextColor3 = SOFT
+        sub.TextTransparency = 1
+        sub.Text = "P R I S O N   L I F E"
+        sub.Parent = group
+
+        local barBg = Instance.new("Frame")
+        barBg.AnchorPoint = Vector2.new(0.5, 0)
+        barBg.Position = UDim2.new(0.5, 0, 0, 114)
+        barBg.Size = UDim2.fromOffset(240, 6)
+        barBg.BackgroundColor3 = Color3.fromRGB(40, 20, 70)
+        barBg.BorderSizePixel = 0
+        barBg.Parent = group
+        Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
+        local barStroke = Instance.new("UIStroke")
+        barStroke.Color = PURPLE
+        barStroke.Thickness = 1.5
+        barStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        barStroke.Parent = barBg
+
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.fromScale(0, 1)
+        fill.BackgroundColor3 = NEON
+        fill.BorderSizePixel = 0
+        fill.Parent = barBg
+        Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+        local status = Instance.new("TextLabel")
+        status.Size = UDim2.new(1, 0, 0, 18)
+        status.Position = UDim2.fromOffset(0, 128)
+        status.BackgroundTransparency = 1
+        status.Font = Enum.Font.GothamMedium
+        status.TextSize = 12
+        status.TextColor3 = SOFT
+        status.Text = "Iniciando..."
+        status.Parent = group
+
+        -- entrada
+        TweenService:Create(overlay, TweenInfo.new(0.35), { BackgroundTransparency = 0.2 }):Play()
+        TweenService:Create(group, TweenInfo.new(0.35), { GroupTransparency = 0 }):Play()
+
+        -- moldura pulsando
+        TweenService:Create(ringStroke,
+            TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+            { Thickness = 4.5 }):Play()
+
+        -- título digitando
+        local text = "KILLUA HUB"
+        task.wait(0.35)
+        for i = 1, #text do
+            title.Text = string.sub(text, 1, i)
+            task.wait(0.07)
+        end
+        TweenService:Create(sub, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
+
+        -- barra de carregamento
+        local steps = { "Carregando módulos...", "Preparando menu...", "Quase lá..." }
+        local fillTween = TweenService:Create(fill,
+            TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
+            { Size = UDim2.fromScale(1, 1) })
+        fillTween:Play()
+        for _, step in ipairs(steps) do
+            status.Text = step
+            task.wait(0.5)
+        end
+        fillTween.Completed:Wait()
+
+        status.Text = "Pronto!"
+        status.TextColor3 = NEON
+        task.wait(0.35)
+
+        -- saída
+        TweenService:Create(group, TweenInfo.new(0.5), { GroupTransparency = 1 }):Play()
+        local out = TweenService:Create(overlay, TweenInfo.new(0.5), { BackgroundTransparency = 1 })
+        out:Play()
+        out.Completed:Wait()
+        gui:Destroy()
+    end
+
+    -- se algo falhar, limpa a animação e o hub abre mesmo assim
+    if not pcall(runIntro) then
+        pcall(function()
+            local lp = game:GetService("Players").LocalPlayer
+            local parents = { lp:FindFirstChild("PlayerGui"), game:GetService("CoreGui") }
+            if gethui then table.insert(parents, gethui()) end
+            for _, parent in ipairs(parents) do
+                local leftover = parent and parent:FindFirstChild("KilluaIntro")
+                if leftover then leftover:Destroy() end
+            end
+        end)
+    end
+end
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")

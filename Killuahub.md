@@ -6,6 +6,226 @@
     Botão "-" no topo fecha o menu (vira um "+" arrastável); RightShift também abre/fecha
 ]]
 
+----------------------------------------------------------------
+-- SISTEMA DE KEY (bordas roxas + branco neon)
+----------------------------------------------------------------
+do
+    local VALID_KEY = "KILLUA_LINDO6742"
+    local KEY_FILE = "KilluaHub_key.txt"
+
+    local function KeyGate()
+        local Players = game:GetService("Players")
+        local CoreGui = game:GetService("CoreGui")
+        local TweenService = game:GetService("TweenService")
+        local lp = Players.LocalPlayer
+
+        local function clean(text)
+            local t = tostring(text or ""):gsub("%s+", "")
+            return t
+        end
+
+        -- key salva de uma execução anterior
+        if isfile and readfile then
+            local okf, exists = pcall(isfile, KEY_FILE)
+            if okf and exists then
+                local okr, saved = pcall(readfile, KEY_FILE)
+                if okr and clean(saved) == VALID_KEY then
+                    return true
+                end
+            end
+        end
+
+        local PURPLE = Color3.fromRGB(170, 70, 255)
+        local DARK = Color3.fromRGB(14, 8, 26)
+        local FIELD = Color3.fromRGB(26, 15, 46)
+        local NEON = Color3.fromRGB(255, 255, 255)
+        local SOFT = Color3.fromRGB(190, 170, 225)
+
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "KilluaKey"
+        gui.ResetOnSpawn = false
+        gui.IgnoreGuiInset = true
+        gui.DisplayOrder = 1000
+        local okParent = pcall(function()
+            gui.Parent = (gethui and gethui()) or CoreGui
+        end)
+        if not okParent or not gui.Parent then
+            gui.Parent = lp:WaitForChild("PlayerGui")
+        end
+
+        -- brilho roxo atrás da janela
+        local glow = Instance.new("Frame")
+        glow.AnchorPoint = Vector2.new(0.5, 0.5)
+        glow.Position = UDim2.fromScale(0.5, 0.5)
+        glow.Size = UDim2.fromOffset(334, 214)
+        glow.BackgroundTransparency = 1
+        glow.Parent = gui
+        Instance.new("UICorner", glow).CornerRadius = UDim.new(0, 20)
+        local glowStroke = Instance.new("UIStroke")
+        glowStroke.Color = PURPLE
+        glowStroke.Thickness = 7
+        glowStroke.Transparency = 0.8
+        glowStroke.Parent = glow
+
+        local frame = Instance.new("Frame")
+        frame.AnchorPoint = Vector2.new(0.5, 0.5)
+        frame.Position = UDim2.fromScale(0.5, 0.5)
+        frame.Size = UDim2.fromOffset(320, 200)
+        frame.BackgroundColor3 = DARK
+        frame.BorderSizePixel = 0
+        frame.Active = true
+        frame.Parent = gui
+        Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 16)
+        local frameStroke = Instance.new("UIStroke")
+        frameStroke.Color = PURPLE
+        frameStroke.Thickness = 2.5
+        frameStroke.Parent = frame
+
+        local function neonLabel(text, size, y, height)
+            local l = Instance.new("TextLabel")
+            l.Size = UDim2.new(1, -28, 0, height)
+            l.Position = UDim2.fromOffset(14, y)
+            l.BackgroundTransparency = 1
+            l.Font = Enum.Font.GothamBold
+            l.TextSize = size
+            l.TextColor3 = NEON
+            l.Text = text
+            l.Parent = frame
+            local st = Instance.new("UIStroke")
+            st.Color = NEON
+            st.Thickness = 1.2
+            st.Transparency = 0.6
+            st.Parent = l
+            return l
+        end
+
+        neonLabel("KILLUA HUB", 22, 12, 32)
+
+        local sub = Instance.new("TextLabel")
+        sub.Size = UDim2.new(1, -28, 0, 16)
+        sub.Position = UDim2.fromOffset(14, 44)
+        sub.BackgroundTransparency = 1
+        sub.Font = Enum.Font.GothamMedium
+        sub.TextSize = 12
+        sub.TextColor3 = SOFT
+        sub.Text = "Digite sua key para continuar"
+        sub.Parent = frame
+
+        local closeBtn = Instance.new("TextButton")
+        closeBtn.Size = UDim2.fromOffset(26, 26)
+        closeBtn.Position = UDim2.new(1, -36, 0, 10)
+        closeBtn.BackgroundColor3 = FIELD
+        closeBtn.Font = Enum.Font.GothamBold
+        closeBtn.TextSize = 13
+        closeBtn.TextColor3 = NEON
+        closeBtn.Text = "X"
+        closeBtn.AutoButtonColor = false
+        closeBtn.Parent = frame
+        Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
+        local closeStroke = Instance.new("UIStroke")
+        closeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        closeStroke.Color = PURPLE
+        closeStroke.Thickness = 1.5
+        closeStroke.Parent = closeBtn
+
+        local box = Instance.new("TextBox")
+        box.Size = UDim2.new(1, -36, 0, 40)
+        box.Position = UDim2.fromOffset(18, 72)
+        box.BackgroundColor3 = FIELD
+        box.Font = Enum.Font.GothamMedium
+        box.TextSize = 14
+        box.TextColor3 = NEON
+        box.PlaceholderText = "Cole a key aqui"
+        box.PlaceholderColor3 = Color3.fromRGB(140, 120, 180)
+        box.Text = ""
+        box.ClearTextOnFocus = false
+        box.Parent = frame
+        Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
+        local boxStroke = Instance.new("UIStroke")
+        boxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        boxStroke.Color = PURPLE
+        boxStroke.Thickness = 2
+        boxStroke.Parent = box
+
+        local verifyBtn = Instance.new("TextButton")
+        verifyBtn.Size = UDim2.new(1, -36, 0, 40)
+        verifyBtn.Position = UDim2.fromOffset(18, 122)
+        verifyBtn.BackgroundColor3 = FIELD
+        verifyBtn.Font = Enum.Font.GothamBold
+        verifyBtn.TextSize = 15
+        verifyBtn.TextColor3 = NEON
+        verifyBtn.Text = "ENTRAR"
+        verifyBtn.AutoButtonColor = false
+        verifyBtn.Parent = frame
+        Instance.new("UICorner", verifyBtn).CornerRadius = UDim.new(0, 10)
+        local verifyStroke = Instance.new("UIStroke")
+        verifyStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        verifyStroke.Color = PURPLE
+        verifyStroke.Thickness = 2.5
+        verifyStroke.Parent = verifyBtn
+        local verifyGlow = Instance.new("UIStroke")
+        verifyGlow.Color = NEON
+        verifyGlow.Thickness = 1.2
+        verifyGlow.Transparency = 0.6
+        verifyGlow.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+        verifyGlow.Parent = verifyBtn
+
+        local status = Instance.new("TextLabel")
+        status.Size = UDim2.new(1, -28, 0, 20)
+        status.Position = UDim2.fromOffset(14, 172)
+        status.BackgroundTransparency = 1
+        status.Font = Enum.Font.GothamMedium
+        status.TextSize = 12
+        status.TextColor3 = SOFT
+        status.Text = ""
+        status.Parent = frame
+
+        local result = nil
+
+        local function shake()
+            local base = frame.Position
+            for _, dx in ipairs({ -8, 8, -5, 5, 0 }) do
+                frame.Position = UDim2.new(base.X.Scale, base.X.Offset + dx, base.Y.Scale, base.Y.Offset)
+                task.wait(0.04)
+            end
+            frame.Position = base
+        end
+
+        local function submit()
+            if result ~= nil then return end
+            if clean(box.Text) == VALID_KEY then
+                status.TextColor3 = NEON
+                status.Text = "Key correta! Carregando..."
+                if writefile then pcall(writefile, KEY_FILE, VALID_KEY) end
+                task.wait(0.5)
+                result = true
+            else
+                status.TextColor3 = Color3.fromRGB(255, 110, 150)
+                status.Text = "Key inválida"
+                shake()
+            end
+        end
+
+        verifyBtn.MouseButton1Click:Connect(submit)
+        box.FocusLost:Connect(function(enter)
+            if enter then submit() end
+        end)
+        closeBtn.MouseButton1Click:Connect(function()
+            result = false
+        end)
+
+        while result == nil do
+            task.wait(0.1)
+        end
+        pcall(function() gui:Destroy() end)
+        return result
+    end
+
+    if not KeyGate() then
+        return
+    end
+end
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")

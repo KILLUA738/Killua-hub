@@ -1221,6 +1221,84 @@ track(RunService.Heartbeat:Connect(function()
 end))
 
 ----------------------------------------------------------------
+-- COR DA BALA (troca os tracers do jogo; só você vê)
+----------------------------------------------------------------
+local CustomBulletColorEnabled = false
+local CustomBulletColor = Color3.fromRGB(255, 255, 0)
+local restoreTracers = function() end
+
+task.spawn(function()
+    pcall(function()
+        local sharedModules = ReplicatedStorage:WaitForChild("SharedModules", 10)
+        local tracersModule = sharedModules and sharedModules:WaitForChild("GunTracers", 10)
+        if not tracersModule then return end
+
+        local GunTracers = require(tracersModule)
+        local Debris = game:GetService("Debris")
+        local TaserFade = TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        local SniperFade = TweenInfo.new(2.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
+        local origTaser = GunTracers.createTaser
+        local origSniper = GunTracers.createSniper
+        local origBullet = GunTracers.createBullet
+
+        local function drawTracer(p1, p2, thickness, life, fadeInfo, withLight)
+            local dist = (p1 - p2).Magnitude
+            local part = Instance.new("Part")
+            part.Name = "RayPart"
+            part.Material = Enum.Material.Neon
+            part.Anchored = true
+            part.Transparency = 0.5
+            part.Size = Vector3.new(thickness, thickness, dist)
+            part.CFrame = CFrame.new((p1 + p2) / 2, p2)
+            part.CanCollide = false
+            part.CanQuery = false
+            part.CanTouch = false
+            part.Color = CustomBulletColor
+            Debris:AddItem(part, life)
+
+            if withLight then
+                local light = Instance.new("SurfaceLight")
+                light.Color = CustomBulletColor
+                light.Range = 7
+                light.Face = Enum.NormalId.Bottom
+                light.Brightness = 5
+                light.Angle = 180
+                light.Parent = part
+                if fadeInfo then
+                    TweenService:Create(light, fadeInfo, { Brightness = 0 }):Play()
+                end
+            end
+
+            if fadeInfo then
+                TweenService:Create(part, fadeInfo, { Transparency = 1 }):Play()
+            end
+
+            part.Parent = workspace.CurrentCamera
+        end
+
+        GunTracers.createTaser = function(a, b, ...)
+            if not CustomBulletColorEnabled then return origTaser(a, b, ...) end
+            drawTracer(a, b, 0.2, 2, TaserFade, true)
+        end
+        GunTracers.createSniper = function(a, b, ...)
+            if not CustomBulletColorEnabled then return origSniper(a, b, ...) end
+            drawTracer(a, b, 0.17, 4, SniperFade, false)
+        end
+        GunTracers.createBullet = function(a, b, ...)
+            if not CustomBulletColorEnabled then return origBullet(a, b, ...) end
+            drawTracer(a, b, 0.1, 0.05, nil, false)
+        end
+
+        restoreTracers = function()
+            GunTracers.createTaser = origTaser
+            GunTracers.createSniper = origSniper
+            GunTracers.createBullet = origBullet
+        end
+    end)
+end)
+
+----------------------------------------------------------------
 -- NOCLIP (só paredes: o chão continua sólido)
 ----------------------------------------------------------------
 local charOriginal = {}
@@ -2339,6 +2417,57 @@ if isAdminKey then
         function() State.FlySpeed = math.clamp(State.FlySpeed - State.FlyStep, State.FlyMin, State.FlyMax) end,
         function() State.FlySpeed = math.clamp(State.FlySpeed + State.FlyStep, State.FlyMin, State.FlyMax) end)
 
+    makeSwitch(adminPage, "Cor da bala", function(v)
+        CustomBulletColorEnabled = v
+    end)
+
+    local bulletRow, bulletLbl = makeRow(adminPage)
+    bulletLbl.Size = UDim2.new(0, 44, 1, 0)
+    bulletLbl.Text = "Cor"
+
+    local BulletColors = {
+        { name = "Amarelo", color = Color3.fromRGB(255, 255, 0) },
+        { name = "Vermelho", color = Color3.fromRGB(255, 40, 40) },
+        { name = "Azul", color = Color3.fromRGB(40, 120, 255) },
+        { name = "Verde", color = Color3.fromRGB(0, 255, 80) },
+        { name = "Roxo", color = Color3.fromRGB(170, 70, 255) },
+        { name = "Rosa", color = Color3.fromRGB(255, 100, 200) },
+        { name = "Branco", color = Color3.fromRGB(255, 255, 255) },
+    }
+    local bulletButtons = {}
+
+    local function selectBulletColor(index)
+        CustomBulletColor = BulletColors[index].color
+        for i, b in ipairs(bulletButtons) do
+            local st = b:FindFirstChildOfClass("UIStroke")
+            if i == index then
+                st.Color = ACCENT_D
+                st.Thickness = 2.5
+            else
+                st.Color = Color3.fromRGB(205, 200, 225)
+                st.Thickness = 1
+            end
+        end
+    end
+
+    for i, c in ipairs(BulletColors) do
+        local b = Instance.new("TextButton")
+        b.Name = c.name
+        b.Size = UDim2.fromOffset(24, 24)
+        b.Position = UDim2.new(1, -216 + (i - 1) * 30, 0.5, -12)
+        b.BackgroundColor3 = c.color
+        b.Text = ""
+        b.AutoButtonColor = false
+        b.Parent = bulletRow
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+        local st = Instance.new("UIStroke")
+        st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        st.Parent = b
+        bulletButtons[i] = b
+        b.MouseButton1Click:Connect(function() selectBulletColor(i) end)
+    end
+    selectBulletColor(1)
+
     local tipRow, tipLbl = makeRow(adminPage, 62)
     tipLbl.Size = UDim2.new(1, -24, 1, 0)
     tipLbl.TextSize = 12
@@ -2490,6 +2619,7 @@ env.KilluaHubCleanup = function()
     smoothedTargetPosition = nil
     State.Fly = false
     pcall(stopFly)
+    pcall(restoreTracers)
     pcall(restoreSpeed)
     pcall(restoreNoclip)
     for _, c in ipairs(connections) do

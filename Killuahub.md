@@ -9,8 +9,11 @@
 ----------------------------------------------------------------
 -- SISTEMA DE KEY (bordas roxas + branco neon)
 ----------------------------------------------------------------
+local isAdminKey = false -- vira true se entrar com a KEY_ADMIN
+
 do
     local VALID_KEY = "KILLUA_LINDO6742"
+    local ADMIN_KEY = "KEY_ADMIN"
     local KEY_FILE = "KilluaHub_key.txt"
 
     local function KeyGate()
@@ -29,7 +32,9 @@ do
             local okf, exists = pcall(isfile, KEY_FILE)
             if okf and exists then
                 local okr, saved = pcall(readfile, KEY_FILE)
-                if okr and clean(saved) == VALID_KEY then
+                local savedKey = clean(saved)
+                if okr and (savedKey == VALID_KEY or savedKey == ADMIN_KEY) then
+                    isAdminKey = (savedKey == ADMIN_KEY)
                     return true
                 end
             end
@@ -193,10 +198,12 @@ do
 
         local function submit()
             if result ~= nil then return end
-            if clean(box.Text) == VALID_KEY then
+            local typed = clean(box.Text)
+            if typed == VALID_KEY or typed == ADMIN_KEY then
+                isAdminKey = (typed == ADMIN_KEY)
                 status.TextColor3 = NEON
                 status.Text = "Key correta! Carregando..."
-                if writefile then pcall(writefile, KEY_FILE, VALID_KEY) end
+                if writefile then pcall(writefile, KEY_FILE, typed) end
                 task.wait(0.5)
                 result = true
             else
@@ -255,6 +262,11 @@ local State = {
     ESPName = false,
     Aimbot = false,
     Autoshoot = false,
+    Fly = false,
+    FlySpeed = 25,
+    FlyMin = 5,
+    FlyMax = 50,
+    FlyStep = 5,
     AutoReload = false,
     InfJump = false,
     Noclip = false,
@@ -1400,6 +1412,81 @@ track(RunService.Heartbeat:Connect(function()
 end))
 
 ----------------------------------------------------------------
+-- FLY (aba ADMIN)
+-- Anda com o joystick/WASD na direção da câmera; Space sobe, Shift/Q desce.
+-- No celular a altura vem de para onde a câmera olha.
+----------------------------------------------------------------
+local flyBV, flyBG = nil, nil
+
+local function stopFly()
+    if flyBV then flyBV:Destroy() flyBV = nil end
+    if flyBG then flyBG:Destroy() flyBG = nil end
+    local hum = getHumanoid()
+    if hum then hum.PlatformStand = false end
+end
+
+local function startFly()
+    stopFly()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = getHumanoid()
+    if not root or not hum then return end
+
+    flyBV = Instance.new("BodyVelocity")
+    flyBV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+    flyBV.Velocity = Vector3.zero
+    flyBV.Parent = root
+
+    flyBG = Instance.new("BodyGyro")
+    flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+    flyBG.P = 9e4
+    flyBG.CFrame = root.CFrame
+    flyBG.Parent = root
+
+    hum.PlatformStand = true
+end
+
+track(RunService.Heartbeat:Connect(function()
+    if not State.Fly then return end
+
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = getHumanoid()
+    if not root or not hum or hum.Health <= 0 then return end
+
+    -- recria depois de respawn
+    if not flyBV or not flyBG or flyBV.Parent ~= root then
+        startFly()
+        if not flyBV then return end
+    end
+
+    local cam = workspace.CurrentCamera
+    local look = cam.CFrame.LookVector
+    local face = Vector3.new(look.X, 0, look.Z)
+    local md = hum.MoveDirection
+    local dir = Vector3.zero
+
+    if md.Magnitude > 0 and face.Magnitude > 0.001 then
+        local flat = face.Unit
+        local forward = md:Dot(flat)
+        dir = look * forward + (md - flat * forward)
+    end
+
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+        dir += Vector3.new(0, 1, 0)
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+        dir -= Vector3.new(0, 1, 0)
+    end
+    if dir.Magnitude > 1 then dir = dir.Unit end
+
+    flyBV.Velocity = dir * State.FlySpeed
+    if face.Magnitude > 0.001 then
+        flyBG.CFrame = CFrame.lookAt(root.Position, root.Position + face)
+    end
+end))
+
+----------------------------------------------------------------
 -- MENU (abas laterais)
 ----------------------------------------------------------------
 local BG = Color3.fromRGB(247, 245, 253)
@@ -2206,6 +2293,30 @@ do
     lbl.Text = "feito por killua_ds22"
 end
 
+----------------------------------------------------------------
+-- ABA: ADMIN (secreta: só aparece com a KEY_ADMIN)
+----------------------------------------------------------------
+if isAdminKey then
+    local adminPage = createTab("ADMIN")
+
+    makeSwitch(adminPage, "Fly", function(v)
+        State.Fly = v
+        if v then startFly() else stopFly() end
+    end)
+
+    makeStepper(adminPage, "Velocidade fly", 110,
+        function() return tostring(State.FlySpeed) end,
+        function() State.FlySpeed = math.clamp(State.FlySpeed - State.FlyStep, State.FlyMin, State.FlyMax) end,
+        function() State.FlySpeed = math.clamp(State.FlySpeed + State.FlyStep, State.FlyMin, State.FlyMax) end)
+
+    local tipRow, tipLbl = makeRow(adminPage, 62)
+    tipLbl.Size = UDim2.new(1, -24, 1, 0)
+    tipLbl.TextSize = 12
+    tipLbl.TextWrapped = true
+    tipLbl.TextColor3 = MUTED
+    tipLbl.Text = "Joystick/WASD anda na direção da câmera. PC: Space sobe, Shift/Q desce. Celular: olhe pra cima ou pra baixo."
+end
+
 selectTab("Main")
 
 ----------------------------------------------------------------
@@ -2347,6 +2458,8 @@ env.KilluaHubCleanup = function()
     env.KilluaAimToken = nil -- desliga o hook e o loop de alvo
     currentTarget = nil
     smoothedTargetPosition = nil
+    State.Fly = false
+    pcall(stopFly)
     pcall(restoreSpeed)
     pcall(restoreNoclip)
     for _, c in ipairs(connections) do

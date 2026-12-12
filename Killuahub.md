@@ -38,10 +38,10 @@ do
         gui.IgnoreGuiInset = true
         gui.DisplayOrder = 1000
         local okParent = pcall(function()
-            gui.Parent = (gethui and gethui()) or CoreGui
+            gui.Parent = (gethui and gethui()) or lp:WaitForChild("PlayerGui")
         end)
         if not okParent or not gui.Parent then
-            gui.Parent = lp:WaitForChild("PlayerGui")
+            gui.Parent = CoreGui
         end
 
         -- brilho roxo atrás da janela
@@ -310,10 +310,10 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 999
 
 local okParent = pcall(function()
-    gui.Parent = (gethui and gethui()) or CoreGui
+    gui.Parent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
 end)
 if not okParent or not gui.Parent then
-    gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    gui.Parent = CoreGui
 end
 
 ----------------------------------------------------------------
@@ -587,6 +587,26 @@ local currentTarget = nil          -- parte do alvo atual
 local smoothedTargetPosition = nil -- ponto de mira suavizado
 local MaxSmoothTime = 1.5
 
+local ownRay = false -- true enquanto o PRÓPRIO script faz raycast (o hook ignora)
+
+local function ownRaycast(origin, direction, params)
+    ownRay = true
+    local ok, result = pcall(workspace.Raycast, workspace, origin, direction, params)
+    ownRay = false
+    if ok then return result end
+    return nil
+end
+
+local function notify(text)
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Killua Hub",
+            Text = text,
+            Duration = 7,
+        })
+    end)
+end
+
 local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 
@@ -596,7 +616,7 @@ local function isVisible(part, char)
     local ignore = { LocalPlayer.Character }
     for _ = 1, 6 do
         wallParams.FilterDescendantsInstances = ignore
-        local hit = workspace:Raycast(origin, part.Position - origin, wallParams)
+        local hit = ownRaycast(origin, part.Position - origin, wallParams)
         if not hit then return true end
         local inst = hit.Instance
         if inst:IsDescendantOf(char) then return true end
@@ -894,13 +914,12 @@ local function isLocalPlayerShooting(args, method, origin, direction)
 end
 
 local oldNamecall
-if hookmetamethod and getnamecallmethod then
-    oldNamecall = hookmetamethod(game, "__namecall", (newcclosure or function(f) return f end)(function(...)
+local namecallHook = (newcclosure or function(f) return f end)(function(...)
         local method = getnamecallmethod()
         local self = ...
 
-        if env.KilluaAimToken ~= token or not State.Aimbot
-            or self ~= workspace or checkcaller() then
+        if ownRay or env.KilluaAimToken ~= token or not State.Aimbot
+            or self ~= workspace or (checkcaller and checkcaller()) then
             return oldNamecall(...)
         end
 
@@ -924,7 +943,27 @@ if hookmetamethod and getnamecallmethod then
         end
 
         return oldNamecall(table.unpack(args, 1, args.n))
-    end))
+end)
+
+-- instala o hook (hookmetamethod, ou getrawmetatable como alternativa)
+local hookInstalled = false
+if getnamecallmethod then
+    pcall(function()
+        if hookmetamethod then
+            oldNamecall = hookmetamethod(game, "__namecall", namecallHook)
+        elseif getrawmetatable and setreadonly then
+            local mt = getrawmetatable(game)
+            oldNamecall = mt.__namecall
+            setreadonly(mt, false)
+            mt.__namecall = namecallHook
+            setreadonly(mt, true)
+        end
+    end)
+    hookInstalled = oldNamecall ~= nil
+end
+
+if not hookInstalled then
+    notify("Este executor não suporta o hook do Silent Aim. O Autoshoot ainda mira sozinho.")
 end
 
 ----------------------------------------------------------------
@@ -996,7 +1035,7 @@ local function castPelletRay(weapon, origin, aimPoint, spreadRadius)
     local direction = (lookCFrame * CFrame.Angles(0, 0, math.rad(rollAngle))
         * CFrame.Angles(0, roll * spreadRadius, 0)).LookVector * range
 
-    local result = workspace:Raycast(origin, direction, autoShootParams)
+    local result = ownRaycast(origin, direction, autoShootParams)
     local hitInstance = result and result.Instance or nil
     local hitPosition = result and result.Position or (origin + direction)
     return hitInstance, hitPosition
@@ -1205,7 +1244,7 @@ local function floorUnder(origin, char)
     local ignore = { char }
     for _ = 1, 5 do
         floorParams.FilterDescendantsInstances = ignore
-        local hit = workspace:Raycast(origin, Vector3.new(0, -14, 0), floorParams)
+        local hit = ownRaycast(origin, Vector3.new(0, -14, 0), floorParams)
         if not hit then return nil end
         local inst = hit.Instance
         if inst.CanCollide or worldOriginal[inst] then
@@ -1595,11 +1634,17 @@ vLine.BackgroundColor3 = LINE
 vLine.BorderSizePixel = 0
 vLine.Parent = main
 
-local sidebar = Instance.new("Frame")
+local sidebar = Instance.new("ScrollingFrame")
 sidebar.Name = "Sidebar"
 sidebar.Size = UDim2.new(0, SIDE, 1, -(TOP + 1))
 sidebar.Position = UDim2.fromOffset(0, TOP + 1)
 sidebar.BackgroundTransparency = 1
+sidebar.BorderSizePixel = 0
+sidebar.ScrollBarThickness = 2
+sidebar.ScrollBarImageColor3 = ACCENT
+sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
+sidebar.CanvasSize = UDim2.new()
+sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 sidebar.Parent = main
 
 local sidebarPad = Instance.new("UIPadding")

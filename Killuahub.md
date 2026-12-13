@@ -806,23 +806,22 @@ end
 local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 
--- true se dá pra ver a parte do alvo (nada sólido no caminho)
+-- WALL CHECK (do Precision Hub): raycast do alvo até você, ignorando os dois personagens.
+-- Se algo estiver no caminho, o alvo é descartado.
 local function isVisible(part, char)
-    local origin = Camera.CFrame.Position
-    local ignore = { LocalPlayer.Character }
-    for _ = 1, 6 do
-        wallParams.FilterDescendantsInstances = ignore
-        local hit = ownRaycast(origin, part.Position - origin, wallParams)
-        if not hit then return true end
-        local inst = hit.Instance
-        if inst:IsDescendantOf(char) then return true end
-        if inst.Transparency >= 0.9 or not inst.CanCollide then
-            table.insert(ignore, inst)
-        else
-            return false
-        end
-    end
-    return false
+    if not char then return false end
+
+    local targetHRP = char:FindFirstChild("HumanoidRootPart")
+    local localChar = LocalPlayer.Character
+    local localHRP = localChar and localChar:FindFirstChild("HumanoidRootPart")
+    if not targetHRP or not localHRP then return false end
+
+    local origin = targetHRP.Position
+    local direction = localHRP.Position - origin
+
+    wallParams.FilterDescendantsInstances = { localChar, char }
+    local result = ownRaycast(origin, direction, wallParams)
+    return result == nil
 end
 
 local function matchesList(list, plr)
@@ -1932,6 +1931,12 @@ sidebarLayout.Padding = UDim.new(0, 4)
 sidebarLayout.SortOrder = Enum.SortOrder.LayoutOrder
 sidebarLayout.Parent = sidebar
 
+-- registros usados pela aba Conf (salvar/carregar)
+local ConfigItems = {}      -- switches: [texto] = { get, set }
+local ConfigRefreshers = {} -- atualizam o texto de steppers/botões depois de carregar
+local ConfigHooks = {}      -- funções expostas pela aba Conf
+local configRegistering = true -- abas criadas com isso ligado entram na configuração
+
 local pages, tabs = {}, {}
 local orderCounter = 0
 local function nextOrder()
@@ -1961,7 +1966,8 @@ local function createTab(name)
     button.BackgroundTransparency = 1
     button.AutoButtonColor = false
     button.Text = ""
-    button.LayoutOrder = nextOrder()
+    -- "Créditos" sempre fica por último, não importa a ordem em que as abas são criadas
+    button.LayoutOrder = (name == "Créditos") and 1000000 or nextOrder()
     button.Parent = sidebar
     Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
 
@@ -1997,6 +2003,7 @@ local function createTab(name)
 
     local page = Instance.new("ScrollingFrame")
     page.Name = name .. "Page"
+    page:SetAttribute("Config", configRegistering)
     page.Size = UDim2.new(1, -(SIDE + 1), 1, -(TOP + 1))
     page.Position = UDim2.fromOffset(SIDE + 1, TOP + 1)
     page.BackgroundTransparency = 1
@@ -2088,6 +2095,18 @@ local function makeSwitch(page, text, callback, default)
         }):Play()
         callback(on)
     end)
+
+    if page:GetAttribute("Config") then
+        ConfigItems[text] = {
+            get = function() return on end,
+            set = function(v)
+                on = (v == true)
+                btn.BackgroundColor3 = on and ACCENT or OFF
+                knob.Position = on and UDim2.fromOffset(24, 2) or UDim2.fromOffset(2, 2)
+                callback(on)
+            end,
+        }
+    end
     return row
 end
 
@@ -2133,6 +2152,7 @@ local function makeStepper(page, labelText, labelWidth, getText, onMinus, onPlus
         onPlus()
         value.Text = getText()
     end)
+    table.insert(ConfigRefreshers, function() value.Text = getText() end)
     return row
 end
 
@@ -2180,6 +2200,7 @@ local function makeCycle(page, labelText, options, getCurrent, onSet)
         onSet(nextOpt[2])
         btn.Text = nextOpt[1]
     end)
+    table.insert(ConfigRefreshers, function() btn.Text = labelOf(getCurrent()) end)
     return row
 end
 
@@ -2385,6 +2406,7 @@ local FOVColors = {
 local colorButtons = {}
 
 local function selectColor(index)
+    State.FOVColorIndex = index
     fovStroke.Color = FOVColors[index].color
     for i, b in ipairs(colorButtons) do
         local st = b:FindFirstChildOfClass("UIStroke")
@@ -2414,10 +2436,11 @@ for i, c in ipairs(FOVColors) do
 end
 
 selectColor(1)
+ConfigHooks.selectFOVColor = selectColor
 
 -- checagens
 makeSwitch(aimPage, "Team Check", function(v) State.TeamCheck = v end, true)
-makeSwitch(aimPage, "Visible Check (parede)", function(v) State.WallCheck = v end, true)
+makeSwitch(aimPage, "Wall Check", function(v) State.WallCheck = v end, true)
 makeSwitch(aimPage, "Ignorar amigos", function(v) State.FriendCheck = v end, true)
 makeSwitch(aimPage, "Ignorar ForceField", function(v) State.ForceFieldCheck = v end, true)
 makeSwitch(aimPage, "Ignorar caídos", function(v) State.IgnoreDowned = v end, true)
@@ -2589,6 +2612,179 @@ makeSwitch(playerPage, "Pulo infinito", function(v)
 end)
 
 ----------------------------------------------------------------
+-- ABA: Conf (salvar / carregar as opções ativadas)
+----------------------------------------------------------------
+configRegistering = false -- a partir daqui, as abas não entram na configuração
+
+do
+    local HttpService = game:GetService("HttpService")
+    local CONFIG_FILE = "KilluaHub_config.json"
+    local AUTOLOAD_FILE = "KilluaHub_autoload.txt"
+
+    local confPage = createTab("Conf")
+
+    -- valores (steppers e botões de opção) que também são salvos
+    local CONFIG_VALUES = {
+        { name = "FOV", min = State.MinFOV, max = State.MaxFOV },
+        { name = "HitChance", min = 0, max = 100 },
+        { name = "Smoothing", min = 0, max = 1 },
+        { name = "AimDist", min = State.AimDistMin, max = State.AimDistMax },
+        { name = "FOVThickness", min = 1, max = 6 },
+        { name = "SpeedValue", min = State.MinSpeed, max = State.MaxSpeed },
+        { name = "Method", allowed = { Raycast = true, FindPartOnRay = true,
+            FindPartOnRayWithIgnoreList = true, FindPartOnRayWithWhitelist = true } },
+        { name = "TargetPart", allowed = { Head = true, HumanoidRootPart = true, Torso = true, Random = true } },
+        { name = "AimMode", allowed = { FOV = true, Distance = true } },
+    }
+
+    local statusRow, statusLbl = makeRow(confPage, 40)
+    statusLbl.Size = UDim2.new(1, -24, 1, 0)
+    statusLbl.TextSize = 12
+    statusLbl.TextWrapped = true
+    statusLbl.TextColor3 = MUTED
+    statusLbl.Text = "Salva as opções ativas do hub neste aparelho."
+
+    local function setStatus(text, good)
+        statusLbl.Text = text
+        statusLbl.TextColor3 = good and Color3.fromRGB(0, 150, 60) or Color3.fromRGB(220, 50, 50)
+    end
+
+    local function collectConfig()
+        local data = { version = 1, switches = {}, values = {} }
+        for name, item in pairs(ConfigItems) do
+            data.switches[name] = item.get()
+        end
+        for _, def in ipairs(CONFIG_VALUES) do
+            data.values[def.name] = State[def.name]
+        end
+        data.values.FOVColorIndex = State.FOVColorIndex
+        return data
+    end
+
+    local function applyConfig(data)
+        local values = type(data.values) == "table" and data.values or {}
+        local switches = type(data.switches) == "table" and data.switches or {}
+
+        -- valores primeiro (os switches podem depender deles)
+        for _, def in ipairs(CONFIG_VALUES) do
+            local v = values[def.name]
+            if def.allowed then
+                if type(v) == "string" and def.allowed[v] then State[def.name] = v end
+            elseif type(v) == "number" then
+                State[def.name] = math.clamp(v, def.min, def.max)
+            end
+        end
+
+        updateFOVCircle()
+        fovStroke.Thickness = State.FOVThickness
+        if type(values.FOVColorIndex) == "number" and ConfigHooks.selectFOVColor then
+            local idx = math.floor(values.FOVColorIndex)
+            if idx >= 1 and idx <= 4 then pcall(ConfigHooks.selectFOVColor, idx) end
+        end
+        for _, refresh in ipairs(ConfigRefreshers) do
+            pcall(refresh)
+        end
+
+        for name, item in pairs(ConfigItems) do
+            local v = switches[name]
+            if type(v) == "boolean" then
+                pcall(item.set, v)
+            end
+        end
+    end
+
+    local function saveConfig()
+        if not writefile then
+            setStatus("Seu executor não consegue salvar arquivos", false)
+            return
+        end
+        local ok = pcall(function()
+            writefile(CONFIG_FILE, HttpService:JSONEncode(collectConfig()))
+        end)
+        if ok then setStatus("Configurações salvas!", true) else setStatus("Falha ao salvar", false) end
+    end
+
+    local function loadConfig(silent)
+        if not (readfile and isfile) then
+            if not silent then setStatus("Seu executor não consegue ler arquivos", false) end
+            return
+        end
+        local okExists, exists = pcall(isfile, CONFIG_FILE)
+        if not (okExists and exists) then
+            if not silent then setStatus("Nenhuma configuração salva ainda", false) end
+            return
+        end
+        local ok, data = pcall(function()
+            return HttpService:JSONDecode(readfile(CONFIG_FILE))
+        end)
+        if not ok or type(data) ~= "table" then
+            if not silent then setStatus("Arquivo de configuração inválido", false) end
+            return
+        end
+        applyConfig(data)
+        if not silent then setStatus("Configurações carregadas!", true) end
+    end
+
+    local function deleteConfig()
+        if not delfile then
+            setStatus("Seu executor não consegue apagar arquivos", false)
+            return
+        end
+        local okExists, exists = pcall(isfile or function() return false end, CONFIG_FILE)
+        if not (okExists and exists) then
+            setStatus("Nenhuma configuração salva", false)
+            return
+        end
+        local ok = pcall(delfile, CONFIG_FILE)
+        if ok then setStatus("Configuração apagada", true) else setStatus("Falha ao apagar", false) end
+    end
+
+    local function makeActionRow(text, onClick)
+        local row, lbl = makeRow(confPage, 40)
+        lbl:Destroy()
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -16, 0, 28)
+        b.Position = UDim2.fromOffset(8, 6)
+        b.BackgroundColor3 = ACCENT
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 13
+        b.TextColor3 = Color3.new(1, 1, 1)
+        b.Text = text
+        b.Parent = row
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+        b.MouseButton1Click:Connect(onClick)
+    end
+
+    makeActionRow("Salvar configurações", saveConfig)
+    makeActionRow("Carregar configurações", function() loadConfig(false) end)
+
+    -- carregar sozinho ao abrir o hub (a escolha fica guardada num arquivo)
+    local function autoloadEnabled()
+        if not (isfile and readfile) then return false end
+        local ok, flag = pcall(function()
+            return isfile(AUTOLOAD_FILE) and readfile(AUTOLOAD_FILE) or ""
+        end)
+        return ok and flag == "1"
+    end
+
+    makeSwitch(confPage, "Carregar ao iniciar", function(v)
+        if writefile then
+            pcall(writefile, AUTOLOAD_FILE, v and "1" or "0")
+        end
+        if v then
+            setStatus("Vai carregar a configuração salva ao abrir o hub", true)
+        else
+            setStatus("Carregamento automático desligado", true)
+        end
+    end, autoloadEnabled())
+
+    makeActionRow("Apagar configuração salva", deleteConfig)
+
+    ConfigHooks.load = loadConfig
+    ConfigHooks.autoloadEnabled = autoloadEnabled
+end
+
+----------------------------------------------------------------
 -- ABA: Créditos
 ----------------------------------------------------------------
 local creditsPage = createTab("Créditos")
@@ -2690,6 +2886,11 @@ end
 
 selectTab("Main")
 
+-- carrega a configuração salva (se "Carregar ao iniciar" estiver ligado)
+if ConfigHooks.autoloadEnabled and ConfigHooks.load and ConfigHooks.autoloadEnabled() then
+    pcall(ConfigHooks.load, true)
+end
+
 ----------------------------------------------------------------
 -- ABRIR / FECHAR MENU
 ----------------------------------------------------------------
@@ -2743,101 +2944,4 @@ do
     openBtn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            moved = false
-            dragStart = input.Position
-            startPos = openBtn.Position
-        end
-    end)
-
-    track(UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            if delta.Magnitude > 6 then moved = true end
-            if moved then
-                openBtn.Position = UDim2.new(
-                    startPos.X.Scale, startPos.X.Offset + delta.X,
-                    startPos.Y.Scale, startPos.Y.Offset + delta.Y
-                )
-            end
-        end
-    end))
-
-    track(UserInputService.InputEnded:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch) then
-            dragging = false
-            if not moved then
-                setMenuOpen(true)
-            end
-        end
-    end))
-end
-
-do
-    local dragging, dragStart, startPos = false, nil, nil
-
-    track(topBar.InputBegan:Connect(function(input)
-        if menuLocked then return end
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            startPos = main.Position
-        end
-    end))
-
-    track(UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            main.Position = UDim2.new(
-                startPos.X.Scale, startPos.X.Offset + delta.X,
-                startPos.Y.Scale, startPos.Y.Offset + delta.Y
-            )
-        end
-    end))
-
-    track(UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end))
-end
-
-track(UserInputService.InputBegan:Connect(function(input, processed)
-    if processed then return end
-    if input.KeyCode == Enum.KeyCode.RightShift then
-        toggleMenu()
-    end
-end))
-
-----------------------------------------------------------------
--- CLEANUP
-----------------------------------------------------------------
-env.KilluaHubCleanup = function()
-    State.ESP = false
-    State.Aimbot = false
-    State.Autoshoot = false
-    State.AutoReload = false
-    State.InfJump = false
-    State.Noclip = false
-    State.SwapWeapons = false
-    State.Speed = false
-    env.KilluaAimToken = nil -- desliga o hook e o loop de alvo
-    currentTarget = nil
-    smoothedTargetPosition = nil
-    State.Fly = false
-    pcall(stopFly)
-    pcall(restoreTracers)
-    pcall(restoreSpeed)
-    pcall(restoreNoclip)
-    for _, c in ipairs(connections) do
-        pcall(function() c:Disconnect() end)
-    end
-    connections = {}
-    clearAllESP()
-    pcall(function() gui:Destroy() end)
-end
+     

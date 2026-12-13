@@ -9,13 +9,13 @@
 ----------------------------------------------------------------
 -- SISTEMA DE KEY (bordas roxas + branco neon)
 ----------------------------------------------------------------
-local isAdminKey = false -- vira true com a KEY_ADMIN ou a KEY_SSDONO
-local isOwnerKey = false -- vira true só com a KEY_SSDONO
+local isAdminKey = false -- vira true com a KEY_ADMIN ou a OWNER_KEY67
+local isOwnerKey = false -- vira true só com a OWNER_KEY67
 
 do
     local VALID_KEY = "KILLUA_LINDO6742"
     local ADMIN_KEY = "KEY_ADMIN"
-    local OWNER_KEY = "KEY_SSDONO"
+    local OWNER_KEY = "OWNER_KEY67"
 
     local function KeyGate()
         local Players = game:GetService("Players")
@@ -23,8 +23,10 @@ do
         local TweenService = game:GetService("TweenService")
         local lp = Players.LocalPlayer
 
+        -- deixa tudo maiúsculo e remove espaços/caracteres estranhos (colar no celular costuma trazer lixo)
         local function clean(text)
-            local t = tostring(text or ""):gsub("%s+", "")
+            local t = string.upper(tostring(text or ""))
+            t = t:gsub("[^%w_]", "")
             return t
         end
 
@@ -2673,7 +2675,7 @@ if isAdminKey then
 end
 
 ----------------------------------------------------------------
--- ABA: COISAX_DDONO (secreta: só aparece com a KEY_SSDONO)
+-- ABA: COISAX_DDONO (secreta: só aparece com a OWNER_KEY67)
 ----------------------------------------------------------------
 if isOwnerKey then
     local ownerPage = createTab("COISAX_DDONO")

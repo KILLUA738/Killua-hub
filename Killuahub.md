@@ -9,11 +9,13 @@
 ----------------------------------------------------------------
 -- SISTEMA DE KEY (bordas roxas + branco neon)
 ----------------------------------------------------------------
-local isAdminKey = false -- vira true se entrar com a KEY_ADMIN
+local isAdminKey = false -- vira true com a KEY_ADMIN ou a KEY_SSDONO
+local isOwnerKey = false -- vira true só com a KEY_SSDONO
 
 do
     local VALID_KEY = "KILLUA_LINDO6742"
     local ADMIN_KEY = "KEY_ADMIN"
+    local OWNER_KEY = "KEY_SSDONO"
 
     local function KeyGate()
         local Players = game:GetService("Players")
@@ -185,8 +187,9 @@ do
         local function submit()
             if result ~= nil then return end
             local typed = clean(box.Text)
-            if typed == VALID_KEY or typed == ADMIN_KEY then
-                isAdminKey = (typed == ADMIN_KEY)
+            if typed == VALID_KEY or typed == ADMIN_KEY or typed == OWNER_KEY then
+                isOwnerKey = (typed == OWNER_KEY)
+                isAdminKey = (typed == ADMIN_KEY) or isOwnerKey
                 status.TextColor3 = NEON
                 status.Text = "Key correta! Carregando..."
                 task.wait(0.5)
@@ -1986,6 +1989,8 @@ local function createTab(name)
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.TextColor3 = MUTED
     label.Text = name
+    label.TextScaled = true
+    Instance.new("UITextSizeConstraint", label).MaxTextSize = 14
     label.Parent = button
 
     local page = Instance.new("ScrollingFrame")
@@ -2665,6 +2670,20 @@ if isAdminKey then
     tipLbl.TextWrapped = true
     tipLbl.TextColor3 = MUTED
     tipLbl.Text = "Joystick/WASD anda na direção da câmera. PC: Space sobe, Shift/Q desce. Celular: olhe pra cima ou pra baixo."
+end
+
+----------------------------------------------------------------
+-- ABA: COISAX_DDONO (secreta: só aparece com a KEY_SSDONO)
+----------------------------------------------------------------
+if isOwnerKey then
+    local ownerPage = createTab("COISAX_DDONO")
+
+    local row, lbl = makeRow(ownerPage, 50)
+    lbl.Size = UDim2.new(1, -24, 1, 0)
+    lbl.TextSize = 12
+    lbl.TextWrapped = true
+    lbl.TextColor3 = MUTED
+    lbl.Text = "Aba secreta liberada. Ainda sem funções: me diga o que colocar aqui."
 end
 
 selectTab("Main")

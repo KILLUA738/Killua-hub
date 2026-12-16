@@ -432,6 +432,133 @@ overlay.BackgroundColor3 = Color3.fromRGB(8, 4, 16)
 overlay.BackgroundTransparency = 1
 overlay.BorderSizePixel = 0
 overlay.Parent = gui
+local fx = Instance.new("Frame")
+fx.Size = UDim2.fromScale(1, 1)
+fx.BackgroundTransparency = 1
+fx.BorderSizePixel = 0
+fx.ClipsDescendants = true
+fx.Parent = gui
+local running = true
+local flash = Instance.new("Frame")
+flash.Size = UDim2.fromScale(1, 1)
+flash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+flash.BackgroundTransparency = 1
+flash.BorderSizePixel = 0
+flash.Parent = fx
+local PINKISH = Color3.fromRGB(255, 120, 220)
+local particleColors = {
+PURPLE, PINKISH, NEON, Color3.fromRGB(200, 170, 255), Color3.fromRGB(140, 90, 255),
+}
+local function spawnParticle()
+local hollow = math.random() < 0.35
+local size = hollow and math.random(9, 20) or math.random(3, 9)
+local color = particleColors[math.random(1, #particleColors)]
+local startX = math.random()
+local startY = 0.72 + math.random() * 0.4
+local p = Instance.new("Frame")
+p.AnchorPoint = Vector2.new(0.5, 0.5)
+p.Size = UDim2.fromOffset(size, size)
+p.Position = UDim2.fromScale(startX, startY)
+p.BackgroundColor3 = color
+p.BackgroundTransparency = hollow and 1 or 0.2
+p.BorderSizePixel = 0
+p.Parent = fx
+Instance.new("UICorner", p).CornerRadius = UDim.new(1, 0)
+local life = 1.6 + math.random() * 1.4
+local goal = {
+Position = UDim2.fromScale(startX + (math.random() - 0.5) * 0.14, startY - 0.55 - math.random() * 0.3),
+}
+if hollow then
+local st = Instance.new("UIStroke")
+st.Color = color
+st.Thickness = 1.5
+st.Transparency = 0.15
+st.Parent = p
+TweenService:Create(st, TweenInfo.new(life), { Transparency = 1 }):Play()
+else
+goal.BackgroundTransparency = 1
+end
+TweenService:Create(p, TweenInfo.new(life, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), goal):Play()
+task.delay(life + 0.05, function()
+p:Destroy()
+end)
+end
+local function bolt(x0, y0, x1, y1, thickness)
+local parts = {}
+local function addSeg(a, b, th, color, transp)
+local d = b - a
+local f = Instance.new("Frame")
+f.AnchorPoint = Vector2.new(0.5, 0.5)
+f.Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+f.Size = UDim2.fromOffset(d.Magnitude + 2, th)
+f.Rotation = math.deg(math.atan2(d.Y, d.X))
+f.BackgroundColor3 = color
+f.BackgroundTransparency = transp
+f.BorderSizePixel = 0
+f.Parent = fx
+table.insert(parts, f)
+end
+local function path(a, b, segs, jitter, th)
+local prev = a
+for i = 1, segs do
+local t = i / segs
+local pt = Vector2.new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t)
+if i < segs then
+pt = pt + Vector2.new((math.random() - 0.5) * jitter, 0)
+end
+addSeg(prev, pt, th * 4, PURPLE, 0.72)
+addSeg(prev, pt, th, NEON, 0)
+prev = pt
+end
+end
+path(Vector2.new(x0, y0), Vector2.new(x1, y1), 9, 80, thickness)
+local bx = x0 + (x1 - x0) * 0.45
+local by = y0 + (y1 - y0) * 0.45
+local dir = (math.random() < 0.5) and -1 or 1
+path(Vector2.new(bx, by), Vector2.new(bx + dir * 90, by + 110), 4, 40, thickness * 0.6)
+task.delay(0.1, function()
+for _, f in ipairs(parts) do
+TweenService:Create(f, TweenInfo.new(0.22), { BackgroundTransparency = 1 }):Play()
+end
+end)
+task.delay(0.4, function()
+for _, f in ipairs(parts) do
+f:Destroy()
+end
+end)
+end
+local function strike()
+local size = fx.AbsoluteSize
+if size.X < 10 then
+local cam = workspace.CurrentCamera
+size = cam and cam.ViewportSize or Vector2.new(800, 400)
+end
+local x0 = size.X * (0.15 + math.random() * 0.7)
+local x1 = size.X * 0.5 + (math.random() - 0.5) * 240
+local y1 = size.Y * 0.5 + (math.random() - 0.5) * 60
+bolt(x0, -10, x1, y1, 2.5)
+flash.BackgroundTransparency = 0.82
+TweenService:Create(flash, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
+end
+local function startEffects()
+task.spawn(function()
+for _ = 1, 26 do
+spawnParticle()
+end
+while running and gui.Parent do
+spawnParticle()
+spawnParticle()
+task.wait(0.06)
+end
+end)
+task.spawn(function()
+for _, gap in ipairs({ 0.5, 0.8, 0.85, 0.8 }) do
+task.wait(gap)
+if not (running and gui.Parent) then return end
+strike()
+end
+end)
+end
 local box = Instance.new("Frame")
 box.AnchorPoint = Vector2.new(0.5, 0.5)
 box.Position = UDim2.fromScale(0.5, 0.5)
@@ -522,6 +649,7 @@ end
 end
 TweenService:Create(overlay, TweenInfo.new(0.35), { BackgroundTransparency = 0.2 }):Play()
 fade(visible, 0.35, false)
+startEffects()
 task.wait(0.4)
 TweenService:Create(ringStroke,
 TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
@@ -542,6 +670,7 @@ end
 status.Text = "Pronto!"
 status.TextColor3 = NEON
 task.wait(0.35)
+running = false
 fade(visible, 0.5, true)
 TweenService:Create(sub, TweenInfo.new(0.5), { TextTransparency = 1 }):Play()
 TweenService:Create(overlay, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()

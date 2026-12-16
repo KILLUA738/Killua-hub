@@ -4,6 +4,7 @@ do
 local VALID_KEY = "KILLUA_LINDO6742"
 local ADMIN_KEY = "KEY_ADMIN"
 local OWNER_KEY = "OWNER_KEY67"
+local KEY_FILE = "KilluaHub_key.txt"
 local function KeyGate()
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
@@ -14,11 +15,35 @@ local t = string.upper(tostring(text or ""))
 t = t:gsub("[^%w_]", "")
 return t
 end
+local function isValid(k)
+return k == VALID_KEY or k == ADMIN_KEY or k == OWNER_KEY
+end
+local function forgetKey()
+pcall(function()
+if delfile and isfile then
+if isfile(KEY_FILE) then delfile(KEY_FILE) end
+elseif writefile then
+writefile(KEY_FILE, "")
+end
+end)
+end
+local savedKey = ""
+if isfile and readfile then
+pcall(function()
+if isfile(KEY_FILE) then
+savedKey = clean(readfile(KEY_FILE))
+end
+end)
+end
+local hasSaved = isValid(savedKey)
 local PURPLE = Color3.fromRGB(170, 70, 255)
-local DARK = Color3.fromRGB(14, 8, 26)
-local FIELD = Color3.fromRGB(26, 15, 46)
+local VIOLET = Color3.fromRGB(110, 70, 255)
+local PINK = Color3.fromRGB(255, 110, 220)
 local NEON = Color3.fromRGB(255, 255, 255)
-local SOFT = Color3.fromRGB(190, 170, 225)
+local SOFT = Color3.fromRGB(185, 170, 225)
+local MUTED = Color3.fromRGB(120, 105, 160)
+local GOOD = Color3.fromRGB(130, 255, 195)
+local BAD = Color3.fromRGB(255, 105, 145)
 local gui = Instance.new("ScreenGui")
 gui.Name = "KilluaKey"
 gui.ResetOnSpawn = false
@@ -30,155 +55,344 @@ end)
 if not okParent or not gui.Parent then
 gui.Parent = CoreGui
 end
+local backdrop = Instance.new("TextButton")
+backdrop.Size = UDim2.fromScale(1, 1)
+backdrop.BackgroundColor3 = Color3.fromRGB(6, 3, 14)
+backdrop.BackgroundTransparency = 1
+backdrop.BorderSizePixel = 0
+backdrop.Text = ""
+backdrop.AutoButtonColor = false
+backdrop.Parent = gui
 local glow = Instance.new("Frame")
 glow.AnchorPoint = Vector2.new(0.5, 0.5)
 glow.Position = UDim2.fromScale(0.5, 0.5)
-glow.Size = UDim2.fromOffset(334, 214)
+glow.Size = UDim2.fromOffset(354, 346)
 glow.BackgroundTransparency = 1
 glow.Parent = gui
-Instance.new("UICorner", glow).CornerRadius = UDim.new(0, 20)
+Instance.new("UICorner", glow).CornerRadius = UDim.new(0, 26)
 local glowStroke = Instance.new("UIStroke")
 glowStroke.Color = PURPLE
-glowStroke.Thickness = 7
-glowStroke.Transparency = 0.8
+glowStroke.Thickness = 8
+glowStroke.Transparency = 0.82
 glowStroke.Parent = glow
-local frame = Instance.new("Frame")
-frame.AnchorPoint = Vector2.new(0.5, 0.5)
-frame.Position = UDim2.fromScale(0.5, 0.5)
-frame.Size = UDim2.fromOffset(320, 200)
-frame.BackgroundColor3 = DARK
-frame.BorderSizePixel = 0
-frame.Active = true
-frame.Parent = gui
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 16)
-local frameStroke = Instance.new("UIStroke")
-frameStroke.Color = PURPLE
-frameStroke.Thickness = 2.5
-frameStroke.Parent = frame
-local function neonLabel(text, size, y, height)
-local l = Instance.new("TextLabel")
-l.Size = UDim2.new(1, -28, 0, height)
-l.Position = UDim2.fromOffset(14, y)
-l.BackgroundTransparency = 1
-l.Font = Enum.Font.GothamBold
-l.TextSize = size
-l.TextColor3 = NEON
-l.Text = text
-l.Parent = frame
-local st = Instance.new("UIStroke")
-st.Color = NEON
-st.Thickness = 1.2
-st.Transparency = 0.6
-st.Parent = l
-return l
-end
-neonLabel("KILLUA HUB", 22, 12, 32)
-local sub = Instance.new("TextLabel")
-sub.Size = UDim2.new(1, -28, 0, 16)
-sub.Position = UDim2.fromOffset(14, 44)
-sub.BackgroundTransparency = 1
-sub.Font = Enum.Font.GothamMedium
-sub.TextSize = 12
-sub.TextColor3 = SOFT
-sub.Text = "Digite sua key para continuar"
-sub.Parent = frame
+local glowScale = Instance.new("UIScale")
+glowScale.Scale = 0.88
+glowScale.Parent = glow
+local card = Instance.new("Frame")
+card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UDim2.fromScale(0.5, 0.5)
+card.Size = UDim2.fromOffset(340, 332)
+card.BackgroundColor3 = Color3.fromRGB(20, 12, 40)
+card.BorderSizePixel = 0
+card.Active = true
+card.Parent = gui
+Instance.new("UICorner", card).CornerRadius = UDim.new(0, 22)
+local cardBg = Instance.new("UIGradient")
+cardBg.Rotation = 90
+cardBg.Color = ColorSequence.new(Color3.fromRGB(30, 18, 58), Color3.fromRGB(11, 7, 22))
+cardBg.Parent = card
+local cardScale = Instance.new("UIScale")
+cardScale.Scale = 0.88
+cardScale.Parent = card
+local cardStroke = Instance.new("UIStroke")
+cardStroke.Thickness = 2.5
+cardStroke.Color = NEON
+cardStroke.Parent = card
+local strokeGrad = Instance.new("UIGradient")
+strokeGrad.Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, PURPLE),
+ColorSequenceKeypoint.new(0.35, PINK),
+ColorSequenceKeypoint.new(0.7, VIOLET),
+ColorSequenceKeypoint.new(1, PURPLE),
+})
+strokeGrad.Parent = cardStroke
+TweenService:Create(strokeGrad,
+TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
+{ Rotation = 360 }):Play()
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.fromOffset(26, 26)
-closeBtn.Position = UDim2.new(1, -36, 0, 10)
-closeBtn.BackgroundColor3 = FIELD
+closeBtn.Size = UDim2.fromOffset(28, 28)
+closeBtn.Position = UDim2.new(1, -38, 0, 10)
+closeBtn.BackgroundColor3 = Color3.fromRGB(38, 24, 70)
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.TextSize = 13
-closeBtn.TextColor3 = NEON
+closeBtn.TextColor3 = SOFT
 closeBtn.Text = "X"
 closeBtn.AutoButtonColor = false
-closeBtn.Parent = frame
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
-local closeStroke = Instance.new("UIStroke")
-closeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-closeStroke.Color = PURPLE
-closeStroke.Thickness = 1.5
-closeStroke.Parent = closeBtn
+closeBtn.Parent = card
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(1, 0)
+local logo = Instance.new("Frame")
+logo.AnchorPoint = Vector2.new(0.5, 0)
+logo.Position = UDim2.new(0.5, 0, 0, 22)
+logo.Size = UDim2.fromOffset(56, 56)
+logo.BackgroundColor3 = NEON
+logo.BorderSizePixel = 0
+logo.Parent = card
+Instance.new("UICorner", logo).CornerRadius = UDim.new(0, 18)
+local logoGrad = Instance.new("UIGradient")
+logoGrad.Rotation = 45
+logoGrad.Color = ColorSequence.new(PURPLE, PINK)
+logoGrad.Parent = logo
+local logoLetter = Instance.new("TextLabel")
+logoLetter.Size = UDim2.fromScale(1, 1)
+logoLetter.BackgroundTransparency = 1
+logoLetter.Font = Enum.Font.GothamBold
+logoLetter.TextSize = 32
+logoLetter.TextColor3 = NEON
+logoLetter.Text = "K"
+logoLetter.Parent = logo
+local logoStroke = Instance.new("UIStroke")
+logoStroke.Color = Color3.fromRGB(90, 30, 170)
+logoStroke.Thickness = 1.5
+logoStroke.Transparency = 0.4
+logoStroke.Parent = logoLetter
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Position = UDim2.fromOffset(0, 88)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 24
+title.TextColor3 = NEON
+title.Text = "KILLUA HUB"
+title.Parent = card
+local titleStroke = Instance.new("UIStroke")
+titleStroke.Color = PURPLE
+titleStroke.Thickness = 2
+titleStroke.Transparency = 0.45
+titleStroke.Parent = title
+local subtitle = Instance.new("TextLabel")
+subtitle.Size = UDim2.new(1, 0, 0, 16)
+subtitle.Position = UDim2.fromOffset(0, 119)
+subtitle.BackgroundTransparency = 1
+subtitle.Font = Enum.Font.GothamMedium
+subtitle.TextSize = 12
+subtitle.TextColor3 = SOFT
+subtitle.Text = "Prison Life  |  acesso por key"
+subtitle.Parent = card
+local field = Instance.new("Frame")
+field.Position = UDim2.fromOffset(20, 150)
+field.Size = UDim2.new(1, -40, 0, 46)
+field.BackgroundColor3 = Color3.fromRGB(14, 8, 30)
+field.BorderSizePixel = 0
+field.Parent = card
+Instance.new("UICorner", field).CornerRadius = UDim.new(0, 13)
+local fieldStroke = Instance.new("UIStroke")
+fieldStroke.Color = PURPLE
+fieldStroke.Thickness = 1.5
+fieldStroke.Transparency = 0.35
+fieldStroke.Parent = field
+local tag = Instance.new("TextLabel")
+tag.Position = UDim2.fromOffset(9, 12)
+tag.Size = UDim2.fromOffset(40, 22)
+tag.BackgroundColor3 = PURPLE
+tag.BackgroundTransparency = 0.7
+tag.Font = Enum.Font.GothamBold
+tag.TextSize = 11
+tag.TextColor3 = NEON
+tag.Text = "KEY"
+tag.Parent = field
+Instance.new("UICorner", tag).CornerRadius = UDim.new(0, 7)
 local box = Instance.new("TextBox")
-box.Size = UDim2.new(1, -36, 0, 40)
-box.Position = UDim2.fromOffset(18, 72)
-box.BackgroundColor3 = FIELD
+box.Position = UDim2.fromOffset(58, 0)
+box.Size = UDim2.new(1, -68, 1, 0)
+box.BackgroundTransparency = 1
 box.Font = Enum.Font.GothamMedium
 box.TextSize = 14
 box.TextColor3 = NEON
-box.PlaceholderText = "Cole a key aqui"
-box.PlaceholderColor3 = Color3.fromRGB(140, 120, 180)
+box.PlaceholderText = "Cole sua key aqui"
+box.PlaceholderColor3 = MUTED
 box.Text = ""
 box.ClearTextOnFocus = false
-box.Parent = frame
-Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
-local boxStroke = Instance.new("UIStroke")
-boxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-boxStroke.Color = PURPLE
-boxStroke.Thickness = 2
-boxStroke.Parent = box
-local verifyBtn = Instance.new("TextButton")
-verifyBtn.Size = UDim2.new(1, -36, 0, 40)
-verifyBtn.Position = UDim2.fromOffset(18, 122)
-verifyBtn.BackgroundColor3 = FIELD
-verifyBtn.Font = Enum.Font.GothamBold
-verifyBtn.TextSize = 15
-verifyBtn.TextColor3 = NEON
-verifyBtn.Text = "ENTRAR"
-verifyBtn.AutoButtonColor = false
-verifyBtn.Parent = frame
-Instance.new("UICorner", verifyBtn).CornerRadius = UDim.new(0, 10)
-local verifyStroke = Instance.new("UIStroke")
-verifyStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-verifyStroke.Color = PURPLE
-verifyStroke.Thickness = 2.5
-verifyStroke.Parent = verifyBtn
-local verifyGlow = Instance.new("UIStroke")
-verifyGlow.Color = NEON
-verifyGlow.Thickness = 1.2
-verifyGlow.Transparency = 0.6
-verifyGlow.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-verifyGlow.Parent = verifyBtn
+box.TextXAlignment = Enum.TextXAlignment.Left
+box.Parent = field
+box.Focused:Connect(function()
+TweenService:Create(fieldStroke, TweenInfo.new(0.15), { Color = NEON, Transparency = 0 }):Play()
+end)
+box.FocusLost:Connect(function()
+TweenService:Create(fieldStroke, TweenInfo.new(0.15), { Color = PURPLE, Transparency = 0.35 }):Play()
+end)
+local remember = true
+local rememberBtn = Instance.new("TextButton")
+rememberBtn.Position = UDim2.fromOffset(20, 206)
+rememberBtn.Size = UDim2.fromOffset(150, 24)
+rememberBtn.BackgroundTransparency = 1
+rememberBtn.Text = ""
+rememberBtn.Parent = card
+local track = Instance.new("Frame")
+track.Position = UDim2.fromOffset(0, 2)
+track.Size = UDim2.fromOffset(38, 20)
+track.BackgroundColor3 = PURPLE
+track.BorderSizePixel = 0
+track.Parent = rememberBtn
+Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
+local knob = Instance.new("Frame")
+knob.Position = UDim2.fromOffset(20, 2)
+knob.Size = UDim2.fromOffset(16, 16)
+knob.BackgroundColor3 = NEON
+knob.BorderSizePixel = 0
+knob.Parent = track
+Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+local rememberLbl = Instance.new("TextLabel")
+rememberLbl.Position = UDim2.fromOffset(46, 0)
+rememberLbl.Size = UDim2.new(1, -46, 1, 0)
+rememberLbl.BackgroundTransparency = 1
+rememberLbl.Font = Enum.Font.GothamMedium
+rememberLbl.TextSize = 12
+rememberLbl.TextColor3 = SOFT
+rememberLbl.TextXAlignment = Enum.TextXAlignment.Left
+rememberLbl.Text = "Lembrar minha key"
+rememberLbl.Parent = rememberBtn
+rememberBtn.MouseButton1Click:Connect(function()
+remember = not remember
+TweenService:Create(track, TweenInfo.new(0.15), {
+BackgroundColor3 = remember and PURPLE or Color3.fromRGB(70, 55, 105),
+}):Play()
+TweenService:Create(knob, TweenInfo.new(0.15), {
+Position = remember and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
+}):Play()
+end)
+local otherBtn = Instance.new("TextButton")
+otherBtn.AnchorPoint = Vector2.new(1, 0)
+otherBtn.Position = UDim2.new(1, -20, 0, 206)
+otherBtn.Size = UDim2.fromOffset(110, 24)
+otherBtn.BackgroundTransparency = 1
+otherBtn.Font = Enum.Font.GothamBold
+otherBtn.TextSize = 11
+otherBtn.TextColor3 = PINK
+otherBtn.Text = "Usar outra key"
+otherBtn.TextXAlignment = Enum.TextXAlignment.Right
+otherBtn.Visible = hasSaved
+otherBtn.Parent = card
+local enterBtn = Instance.new("TextButton")
+enterBtn.Position = UDim2.fromOffset(20, 240)
+enterBtn.Size = UDim2.new(1, -40, 0, 44)
+enterBtn.BackgroundColor3 = NEON
+enterBtn.Text = ""
+enterBtn.AutoButtonColor = false
+enterBtn.Parent = card
+Instance.new("UICorner", enterBtn).CornerRadius = UDim.new(0, 13)
+local enterGrad = Instance.new("UIGradient")
+enterGrad.Rotation = 0
+enterGrad.Color = ColorSequence.new(PURPLE, PINK)
+enterGrad.Parent = enterBtn
+local enterScale = Instance.new("UIScale")
+enterScale.Parent = enterBtn
+local enterLbl = Instance.new("TextLabel")
+enterLbl.Size = UDim2.fromScale(1, 1)
+enterLbl.BackgroundTransparency = 1
+enterLbl.Font = Enum.Font.GothamBold
+enterLbl.TextSize = 16
+enterLbl.TextColor3 = NEON
+enterLbl.Text = "ENTRAR"
+enterLbl.Parent = enterBtn
+local enterLblStroke = Instance.new("UIStroke")
+enterLblStroke.Color = Color3.fromRGB(80, 20, 150)
+enterLblStroke.Thickness = 1.2
+enterLblStroke.Transparency = 0.5
+enterLblStroke.Parent = enterLbl
+enterBtn.MouseButton1Down:Connect(function()
+TweenService:Create(enterScale, TweenInfo.new(0.08), { Scale = 0.96 }):Play()
+end)
+local function releaseEnter()
+TweenService:Create(enterScale, TweenInfo.new(0.12), { Scale = 1 }):Play()
+end
+enterBtn.MouseButton1Up:Connect(releaseEnter)
+enterBtn.MouseLeave:Connect(releaseEnter)
 local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -28, 0, 20)
-status.Position = UDim2.fromOffset(14, 172)
+status.Position = UDim2.fromOffset(0, 292)
+status.Size = UDim2.new(1, 0, 0, 18)
 status.BackgroundTransparency = 1
 status.Font = Enum.Font.GothamMedium
 status.TextSize = 12
 status.TextColor3 = SOFT
 status.Text = ""
-status.Parent = frame
+status.Parent = card
+local footer = Instance.new("TextLabel")
+footer.Position = UDim2.fromOffset(0, 312)
+footer.Size = UDim2.new(1, 0, 0, 14)
+footer.BackgroundTransparency = 1
+footer.Font = Enum.Font.Gotham
+footer.TextSize = 10
+footer.TextColor3 = MUTED
+footer.Text = "feito por killua_ds22"
+footer.Parent = card
+local function setStatus(text, kind)
+status.Text = text
+if kind == "good" then
+status.TextColor3 = GOOD
+elseif kind == "bad" then
+status.TextColor3 = BAD
+else
+status.TextColor3 = SOFT
+end
+end
+TweenService:Create(backdrop, TweenInfo.new(0.3), { BackgroundTransparency = 0.4 }):Play()
+TweenService:Create(cardScale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+TweenService:Create(glowScale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 local result = nil
+local busy = false
+local autoPending = false
 local function shake()
-local base = frame.Position
-for _, dx in ipairs({ -8, 8, -5, 5, 0 }) do
-frame.Position = UDim2.new(base.X.Scale, base.X.Offset + dx, base.Y.Scale, base.Y.Offset)
-task.wait(0.04)
+local base = card.Position
+for _, dx in ipairs({ -9, 9, -6, 6, -3, 3, 0 }) do
+card.Position = UDim2.new(base.X.Scale, base.X.Offset + dx, base.Y.Scale, base.Y.Offset)
+task.wait(0.035)
 end
-frame.Position = base
+card.Position = base
 end
-local function submit()
-if result ~= nil then return end
+local function submit(auto)
+if busy or result ~= nil then return end
+autoPending = false
 local typed = clean(box.Text)
-if typed == VALID_KEY or typed == ADMIN_KEY or typed == OWNER_KEY then
+if typed == "" then
+setStatus("Digite sua key", "bad")
+shake()
+return
+end
+if isValid(typed) then
+busy = true
 isOwnerKey = (typed == OWNER_KEY)
 isAdminKey = (typed == ADMIN_KEY) or isOwnerKey
-status.TextColor3 = NEON
-status.Text = "Key correta! Carregando..."
-task.wait(0.5)
+if remember then
+if writefile then pcall(writefile, KEY_FILE, typed) end
+else
+forgetKey()
+end
+setStatus(auto and "Key salva aceita! Entrando..." or "Key correta! Carregando...", "good")
+task.wait(0.55)
+TweenService:Create(cardScale, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.9 }):Play()
+TweenService:Create(glowScale, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.9 }):Play()
+TweenService:Create(backdrop, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+task.wait(0.28)
 result = true
 else
-status.TextColor3 = Color3.fromRGB(255, 110, 150)
-status.Text = "Key invalida"
+setStatus("Key invalida", "bad")
 shake()
 end
 end
-verifyBtn.MouseButton1Click:Connect(submit)
+enterBtn.MouseButton1Click:Connect(function() submit(false) end)
 box.FocusLost:Connect(function(enter)
-if enter then submit() end
+if enter then submit(false) end
 end)
 closeBtn.MouseButton1Click:Connect(function()
-result = false
+if not busy then result = false end
 end)
+otherBtn.MouseButton1Click:Connect(function()
+autoPending = false
+forgetKey()
+box.Text = ""
+otherBtn.Visible = false
+setStatus("Key salva removida. Digite a nova key", "info")
+end)
+if hasSaved then
+box.Text = savedKey
+autoPending = true
+setStatus("Key salva encontrada. Entrando...", "info")
+task.delay(1.4, function()
+if autoPending then submit(true) end
+end)
+else
+setStatus("Cole sua key para continuar", "info")
+end
 while result == nil do
 task.wait(0.1)
 end

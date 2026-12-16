@@ -2804,130 +2804,202 @@ tipLbl.Text = "Joystick/WASD anda na direcao da camera. PC: Space sobe, Shift/Q 
 end
 end)
 buildSection("COISAX_DDONO", function()
-if isOwnerKey then
+if not isOwnerKey then return end
 local ownerPage = createTab("COISAX_DDONO")
-local row, lbl = makeRow(ownerPage, 50)
-lbl.Size = UDim2.new(1, -24, 1, 0)
-lbl.TextSize = 12
-lbl.TextWrapped = true
-lbl.TextColor3 = MUTED
-lbl.Text = "Aba secreta liberada. Ainda sem funcoes: me diga o que colocar aqui."
+local FONT = Enum.Font.Code
+local viewing = nil   -- jogador que voce esta observando
+local selected = nil  -- jogador com o perfil aberto
+local panel, listFrame, profileFrame, countLabel
+local avatarImg, infoLabels, viewBtn
+local openProfile, closeProfile, refreshList
+local function stopView()
+viewing = nil
+local cam = workspace.CurrentCamera
+local hum = getHumanoid()
+if cam and hum then cam.CameraSubject = hum end
 end
-end)
-if #uiErrors > 0 then
-local msg = table.concat(uiErrors, "\n")
-notify("Erro no menu: " .. uiErrors[1])
-if setclipboard then pcall(setclipboard, msg) end
-local errLabel = Instance.new("TextLabel")
-errLabel.Size = UDim2.new(1, -24, 1, -(TOP + 16))
-errLabel.Position = UDim2.fromOffset(12, TOP + 8)
-errLabel.BackgroundTransparency = 1
-errLabel.Font = Enum.Font.GothamMedium
-errLabel.TextSize = 12
-errLabel.TextWrapped = true
-errLabel.TextXAlignment = Enum.TextXAlignment.Left
-errLabel.TextYAlignment = Enum.TextYAlignment.Top
-errLabel.TextColor3 = Color3.fromRGB(200, 30, 60)
-errLabel.ZIndex = 5
-errLabel.Text = "Erro ao montar o menu (ja copiado):\n" .. msg
-errLabel.Parent = main
+local function startView(plr)
+viewing = plr
+local cam = workspace.CurrentCamera
+local char = plr.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if cam and hum then cam.CameraSubject = hum end
 end
-selectTab("Main")
-if ConfigHooks.autoloadEnabled and ConfigHooks.load and ConfigHooks.autoloadEnabled() then
-pcall(ConfigHooks.load, true)
+local function updateViewButton()
+if viewBtn then
+viewBtn.Text = (viewing ~= nil and viewing == selected) and "UNVIEW" or "VIEW"
 end
-local openBtn = Instance.new("TextButton")
-openBtn.Name = "OpenButton"
-openBtn.Size = UDim2.fromOffset(42, 42)
-openBtn.BackgroundColor3 = ACCENT
-openBtn.Font = Enum.Font.GothamBold
-openBtn.TextSize = 28
-openBtn.TextColor3 = Color3.new(1, 1, 1)
-openBtn.Text = "+"
-openBtn.AutoButtonColor = false
-openBtn.Visible = false
-openBtn.Parent = gui
-Instance.new("UICorner", openBtn).CornerRadius = UDim.new(1, 0)
-local openStroke = Instance.new("UIStroke")
-openStroke.Color = Color3.new(1, 1, 1)
-openStroke.Thickness = 1.2
-openStroke.Parent = openBtn
-local function setMenuOpen(open)
-if open then
-main.Position = openBtn.Position
-mainScale.Scale = 0.9
-main.Visible = true
-openBtn.Visible = false
-TweenService:Create(
-mainScale,
-TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-{ Scale = 1 }
-):Play()
+end
+local function tpTo(plr)
+local myChar = LocalPlayer.Character
+local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+local tChar = plr.Character
+local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+if myChar and myRoot and tRoot then
+myChar:PivotTo(tRoot.CFrame * CFrame.new(0, 0, 3))
+end
+end
+track(RunService.Heartbeat:Connect(function()
+if not viewing then return end
+if not viewing.Parent then
+stopView()
+updateViewButton()
+return
+end
+local char = viewing.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+local cam = workspace.CurrentCamera
+if hum and cam and cam.CameraSubject ~= hum then
+cam.CameraSubject = hum
+end
+end))
+local function makeLabel(parent, x, y, w, h, size, color, text)
+local l = Instance.new("TextLabel")
+l.Position = UDim2.fromOffset(x, y)
+l.Size = UDim2.new(0, w, 0, h)
+l.BackgroundTransparency = 1
+l.Font = FONT
+l.TextSize = size
+l.TextColor3 = color
+l.TextXAlignment = Enum.TextXAlignment.Left
+l.Text = text
+l.Parent = parent
+return l
+end
+local function darkButton(parent, text, color)
+local b = Instance.new("TextButton")
+b.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+b.AutoButtonColor = true
+b.Font = FONT
+b.TextSize = 12
+b.TextColor3 = color
+b.Text = text
+b.Parent = parent
+Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+local st = Instance.new("UIStroke")
+st.Color = Color3.fromRGB(55, 55, 68)
+st.Thickness = 1
+st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+st.Parent = b
+return b
+end
+local panelBuilt = false
+local function buildPanel()
+if panelBuilt then return end
+panelBuilt = true
+panel = Instance.new("Frame")
+panel.Name = "KilluaPlayerList"
+panel.Size = UDim2.fromOffset(322, 310)
+panel.Position = UDim2.fromOffset(24, 120)
+panel.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+panel.BorderSizePixel = 0
+panel.Active = true
+panel.Visible = false
+panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 6)
+local panelStroke = Instance.new("UIStroke")
+panelStroke.Color = Color3.fromRGB(50, 50, 62)
+panelStroke.Thickness = 1.5
+panelStroke.Parent = panel
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 40)
+header.BackgroundTransparency = 1
+header.Active = true
+header.Parent = panel
+makeLabel(header, 14, 10, 200, 20, 15, Color3.fromRGB(235, 235, 240), "PLAYERLIST")
+local closeX = Instance.new("TextButton")
+closeX.Size = UDim2.fromOffset(30, 26)
+closeX.Position = UDim2.new(1, -40, 0, 7)
+closeX.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+closeX.Font = FONT
+closeX.TextSize = 14
+closeX.TextColor3 = Color3.fromRGB(235, 235, 240)
+closeX.Text = "X"
+closeX.Parent = header
+Instance.new("UICorner", closeX).CornerRadius = UDim.new(0, 4)
+countLabel = makeLabel(panel, 14, 44, 200, 12, 10, Color3.fromRGB(120, 120, 132), "PLAYERS / 0")
+listFrame = Instance.new("ScrollingFrame")
+listFrame.Position = UDim2.fromOffset(10, 62)
+listFrame.Size = UDim2.new(1, -20, 1, -72)
+listFrame.BackgroundTransparency = 1
+listFrame.BorderSizePixel = 0
+listFrame.ScrollBarThickness = 3
+listFrame.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 104)
+listFrame.CanvasSize = UDim2.new()
+listFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+listFrame.Parent = panel
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 4)
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Parent = listFrame
+profileFrame = Instance.new("Frame")
+profileFrame.Position = UDim2.fromOffset(10, 52)
+profileFrame.Size = UDim2.new(1, -20, 1, -62)
+profileFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+profileFrame.BorderSizePixel = 0
+profileFrame.Visible = false
+profileFrame.Parent = panel
+Instance.new("UICorner", profileFrame).CornerRadius = UDim.new(0, 5)
+local backBtn = darkButton(profileFrame, "< VOLTAR", Color3.fromRGB(180, 180, 195))
+backBtn.Position = UDim2.fromOffset(8, 8)
+backBtn.Size = UDim2.fromOffset(82, 24)
+local avatarFrame = Instance.new("Frame")
+avatarFrame.Position = UDim2.fromOffset(12, 44)
+avatarFrame.Size = UDim2.fromOffset(72, 72)
+avatarFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+avatarFrame.BorderSizePixel = 0
+avatarFrame.Parent = profileFrame
+Instance.new("UICorner", avatarFrame).CornerRadius = UDim.new(0, 6)
+avatarImg = Instance.new("ImageLabel")
+avatarImg.Size = UDim2.fromScale(1, 1)
+avatarImg.BackgroundTransparency = 1
+avatarImg.Image = ""
+avatarImg.Parent = avatarFrame
+Instance.new("UICorner", avatarImg).CornerRadius = UDim.new(0, 6)
+infoLabels = {}
+local lineColors = {
+Color3.fromRGB(235, 235, 240), Color3.fromRGB(120, 120, 132), Color3.fromRGB(120, 120, 132),
+Color3.fromRGB(120, 120, 132), Color3.fromRGB(120, 120, 132),
+}
+for i = 1, 5 do
+local size = (i == 1) and 14 or 11
+infoLabels[i] = makeLabel(profileFrame, 94, 44 + (i - 1) * 17, 190, 16, size, lineColors[i], "")
+end
+viewBtn = darkButton(profileFrame, "VIEW", Color3.fromRGB(90, 200, 255))
+viewBtn.AnchorPoint = Vector2.new(0, 1)
+viewBtn.Position = UDim2.new(0, 10, 1, -10)
+viewBtn.Size = UDim2.new(0.5, -15, 0, 34)
+local tpBtn = darkButton(profileFrame, "TP", Color3.fromRGB(110, 230, 140))
+tpBtn.AnchorPoint = Vector2.new(1, 1)
+tpBtn.Position = UDim2.new(1, -10, 1, -10)
+tpBtn.Size = UDim2.new(0.5, -15, 0, 34)
+viewBtn.MouseButton1Click:Connect(function()
+if not selected then return end
+if viewing == selected then
+stopView()
 else
-openBtn.Position = main.Position
-main.Visible = false
-openBtn.Visible = true
+startView(selected)
 end
-end
-local function toggleMenu()
-setMenuOpen(not main.Visible)
-end
-minimizeBtn.MouseButton1Click:Connect(function()
-setMenuOpen(false)
+updateViewButton()
 end)
-do
-local dragging, moved, dragStart, startPos = false, false, nil, nil
-openBtn.InputBegan:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1
-or input.UserInputType == Enum.UserInputType.Touch then
-dragging = true
-moved = false
-dragStart = input.Position
-startPos = openBtn.Position
-end
+tpBtn.MouseButton1Click:Connect(function()
+if selected then tpTo(selected) end
 end)
-track(UserInputService.InputChanged:Connect(function(input)
-if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-or input.UserInputType == Enum.UserInputType.Touch) then
-local delta = input.Position - dragStart
-if delta.Magnitude > 6 then moved = true end
-if moved then
-openBtn.Position = UDim2.new(
-startPos.X.Scale, startPos.X.Offset + delta.X,
-startPos.Y.Scale, startPos.Y.Offset + delta.Y
-)
-end
-end
-end))
-track(UserInputService.InputEnded:Connect(function(input)
-if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
-or input.UserInputType == Enum.UserInputType.Touch) then
-dragging = false
-if not moved then
-setMenuOpen(true)
-end
-end
-end))
-end
-do
 local dragging, dragStart, startPos = false, nil, nil
-track(topBar.InputBegan:Connect(function(input)
-if menuLocked then return end
+header.InputBegan:Connect(function(input)
 if input.UserInputType == Enum.UserInputType.MouseButton1
 or input.UserInputType == Enum.UserInputType.Touch then
 dragging = true
 dragStart = input.Position
-startPos = main.Position
+startPos = panel.Position
 end
-end))
+end)
 track(UserInputService.InputChanged:Connect(function(input)
 if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
 or input.UserInputType == Enum.UserInputType.Touch) then
 local delta = input.Position - dragStart
-main.Position = UDim2.new(
-startPos.X.Scale, startPos.X.Offset + delta.X,
-startPos.Y.Scale, startPos.Y.Offset + delta.Y
-)
+panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 end
 end))
 track(UserInputService.InputEnded:Connect(function(input)
@@ -2936,41 +3008,61 @@ or input.UserInputType == Enum.UserInputType.Touch then
 dragging = false
 end
 end))
-end
-track(UserInputService.InputBegan:Connect(function(input, processed)
-if processed then return end
-if input.KeyCode == Enum.KeyCode.RightShift then
-toggleMenu()
-end
-end))
-env.KilluaHubCleanup = function()
-State.ESP = false
-State.Aimbot = false
-State.Autoshoot = false
-State.AutoReload = false
-State.InfJump = false
-State.Noclip = false
-State.SwapWeapons = false
-State.Speed = false
-env.KilluaAimToken = nil -- desliga o hook e o loop de alvo
-currentTarget = nil
-smoothedTargetPosition = nil
-State.Fly = false
-pcall(stopFly)
-pcall(restoreTracers)
-pcall(restoreSpeed)
-pcall(restoreNoclip)
-for _, c in ipairs(connections) do
-pcall(function() c:Disconnect() end)
-end
-connections = {}
-clearAllESP()
-pcall(function() gui:Destroy() end)
-end
-end, function(e)
-if debug and debug.traceback then return debug.traceback(tostring(e), 2) end
-return tostring(e)
+closeX.MouseButton1Click:Connect(function()
+panel.Visible = false
+if ConfigHooks.ownerPanelClosed then ConfigHooks.ownerPanelClosed() end
 end)
-if not __ok then
-showFatal(__err)
+backBtn.MouseButton1Click:Connect(function()
+closeProfile()
+end)
 end
+openProfile = function(plr)
+selected = plr
+listFrame.Visible = false
+countLabel.Visible = false
+profileFrame.Visible = true
+local display = plr.DisplayName ~= "" and plr.DisplayName or plr.Name
+infoLabels[1].Text = display
+infoLabels[2].Text = "Username: @" .. plr.Name
+infoLabels[3].Text = "User ID: " .. tostring(plr.UserId)
+infoLabels[4].Text = "AccAge: " .. tostring(plr.AccountAge) .. " dias"
+infoLabels[5].Text = "Team: " .. (plr.Team and plr.Team.Name or "-")
+avatarImg.Image = ""
+task.spawn(function()
+local ok, img = pcall(function()
+return Players:GetUserThumbnailAsync(plr.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+end)
+if ok and selected == plr and avatarImg then
+avatarImg.Image = img
+end
+end)
+updateViewButton()
+end
+closeProfile = function()
+selected = nil
+profileFrame.Visible = false
+listFrame.Visible = true
+countLabel.Visible = true
+refreshList()
+end
+refreshList = function()
+if not listFrame then return end
+for _, c in ipairs(listFrame:GetChildren()) do
+if c:IsA("GuiObject") then c:Destroy() end
+end
+local plrs = Players:GetPlayers()
+table.sort(plrs, function(a, b)
+return string.lower(a.DisplayName) < string.lower(b.DisplayName)
+end)
+countLabel.Text = "PLAYERS / " .. #plrs
+for i, plr in ipairs(plrs) do
+local row = Instance.new("TextButton")
+row.Size = UDim2.new(1, -6, 0, 54)
+row.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+row.AutoButtonColor = false
+row.Text = ""
+row.LayoutOrder = i
+row.Parent = listFrame
+Instance.new("UICorner", row).CornerRadius = UDim.new(0, 4)
+local bar = Instance.new("Frame")
+bar.Size = UD

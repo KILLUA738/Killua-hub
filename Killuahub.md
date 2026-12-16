@@ -36,14 +36,15 @@ end
 end)
 end
 local hasSaved = isValid(savedKey)
-local PURPLE = Color3.fromRGB(170, 70, 255)
-local VIOLET = Color3.fromRGB(110, 70, 255)
-local PINK = Color3.fromRGB(255, 110, 220)
+local PURPLE = Color3.fromRGB(105, 40, 200)
+local VIOLET = Color3.fromRGB(70, 35, 175)
+local PINK = Color3.fromRGB(165, 45, 170)
 local NEON = Color3.fromRGB(255, 255, 255)
-local SOFT = Color3.fromRGB(185, 170, 225)
-local MUTED = Color3.fromRGB(120, 105, 160)
-local GOOD = Color3.fromRGB(130, 255, 195)
-local BAD = Color3.fromRGB(255, 105, 145)
+local INK = Color3.fromRGB(32, 16, 70)
+local SOFT = Color3.fromRGB(110, 95, 150)
+local MUTED = Color3.fromRGB(150, 140, 180)
+local GOOD = Color3.fromRGB(20, 140, 80)
+local BAD = Color3.fromRGB(205, 30, 80)
 local gui = Instance.new("ScreenGui")
 gui.Name = "KilluaKey"
 gui.ResetOnSpawn = false
@@ -57,7 +58,7 @@ gui.Parent = CoreGui
 end
 local backdrop = Instance.new("TextButton")
 backdrop.Size = UDim2.fromScale(1, 1)
-backdrop.BackgroundColor3 = Color3.fromRGB(6, 3, 14)
+backdrop.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 backdrop.BackgroundTransparency = 1
 backdrop.BorderSizePixel = 0
 backdrop.Text = ""
@@ -82,14 +83,14 @@ local card = Instance.new("Frame")
 card.AnchorPoint = Vector2.new(0.5, 0.5)
 card.Position = UDim2.fromScale(0.5, 0.5)
 card.Size = UDim2.fromOffset(340, 332)
-card.BackgroundColor3 = Color3.fromRGB(20, 12, 40)
+card.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 card.BorderSizePixel = 0
 card.Active = true
 card.Parent = gui
 Instance.new("UICorner", card).CornerRadius = UDim.new(0, 22)
 local cardBg = Instance.new("UIGradient")
 cardBg.Rotation = 90
-cardBg.Color = ColorSequence.new(Color3.fromRGB(30, 18, 58), Color3.fromRGB(11, 7, 22))
+cardBg.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(238, 232, 252))
 cardBg.Parent = card
 local cardScale = Instance.new("UIScale")
 cardScale.Scale = 0.88
@@ -112,7 +113,7 @@ TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
 local closeBtn = Instance.new("TextButton")
 closeBtn.Size = UDim2.fromOffset(28, 28)
 closeBtn.Position = UDim2.new(1, -38, 0, 10)
-closeBtn.BackgroundColor3 = Color3.fromRGB(38, 24, 70)
+closeBtn.BackgroundColor3 = Color3.fromRGB(236, 230, 250)
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.TextSize = 13
 closeBtn.TextColor3 = SOFT
@@ -151,13 +152,13 @@ title.Position = UDim2.fromOffset(0, 88)
 title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 24
-title.TextColor3 = NEON
+title.TextColor3 = INK
 title.Text = "KILLUA HUB"
 title.Parent = card
 local titleStroke = Instance.new("UIStroke")
 titleStroke.Color = PURPLE
 titleStroke.Thickness = 2
-titleStroke.Transparency = 0.45
+titleStroke.Transparency = 1
 titleStroke.Parent = title
 local subtitle = Instance.new("TextLabel")
 subtitle.Size = UDim2.new(1, 0, 0, 16)
@@ -171,7 +172,7 @@ subtitle.Parent = card
 local field = Instance.new("Frame")
 field.Position = UDim2.fromOffset(20, 150)
 field.Size = UDim2.new(1, -40, 0, 46)
-field.BackgroundColor3 = Color3.fromRGB(14, 8, 30)
+field.BackgroundColor3 = Color3.fromRGB(244, 240, 252)
 field.BorderSizePixel = 0
 field.Parent = card
 Instance.new("UICorner", field).CornerRadius = UDim.new(0, 13)
@@ -184,10 +185,10 @@ local tag = Instance.new("TextLabel")
 tag.Position = UDim2.fromOffset(9, 12)
 tag.Size = UDim2.fromOffset(40, 22)
 tag.BackgroundColor3 = PURPLE
-tag.BackgroundTransparency = 0.7
+tag.BackgroundTransparency = 0.85
 tag.Font = Enum.Font.GothamBold
 tag.TextSize = 11
-tag.TextColor3 = NEON
+tag.TextColor3 = PURPLE
 tag.Text = "KEY"
 tag.Parent = field
 Instance.new("UICorner", tag).CornerRadius = UDim.new(0, 7)
@@ -197,7 +198,7 @@ box.Size = UDim2.new(1, -68, 1, 0)
 box.BackgroundTransparency = 1
 box.Font = Enum.Font.GothamMedium
 box.TextSize = 14
-box.TextColor3 = NEON
+box.TextColor3 = INK
 box.PlaceholderText = "Cole sua key aqui"
 box.PlaceholderColor3 = MUTED
 box.Text = ""
@@ -205,7 +206,7 @@ box.ClearTextOnFocus = false
 box.TextXAlignment = Enum.TextXAlignment.Left
 box.Parent = field
 box.Focused:Connect(function()
-TweenService:Create(fieldStroke, TweenInfo.new(0.15), { Color = NEON, Transparency = 0 }):Play()
+TweenService:Create(fieldStroke, TweenInfo.new(0.15), { Color = VIOLET, Transparency = 0 }):Play()
 end)
 box.FocusLost:Connect(function()
 TweenService:Create(fieldStroke, TweenInfo.new(0.15), { Color = PURPLE, Transparency = 0.35 }):Play()
@@ -244,7 +245,7 @@ rememberLbl.Parent = rememberBtn
 rememberBtn.MouseButton1Click:Connect(function()
 remember = not remember
 TweenService:Create(track, TweenInfo.new(0.15), {
-BackgroundColor3 = remember and PURPLE or Color3.fromRGB(70, 55, 105),
+BackgroundColor3 = remember and PURPLE or Color3.fromRGB(190, 182, 215),
 }):Play()
 TweenService:Create(knob, TweenInfo.new(0.15), {
 Position = remember and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
@@ -325,7 +326,7 @@ else
 status.TextColor3 = SOFT
 end
 end
-TweenService:Create(backdrop, TweenInfo.new(0.3), { BackgroundTransparency = 0.4 }):Play()
+TweenService:Create(backdrop, TweenInfo.new(0.3), { BackgroundTransparency = 0.5 }):Play()
 TweenService:Create(cardScale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 TweenService:Create(glowScale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 local result = nil

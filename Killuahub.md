@@ -1,3 +1,66 @@
+local function showFatal(err)
+pcall(function()
+local msg = "Killua Hub - erro:\n" .. tostring(err)
+if setclipboard then pcall(setclipboard, msg) end
+pcall(function()
+game:GetService("StarterGui"):SetCore("SendNotification", {
+Title = "Killua Hub - erro",
+Text = string.sub(tostring(err), 1, 200),
+Duration = 20,
+})
+end)
+local plr = game:GetService("Players").LocalPlayer
+local errGui = Instance.new("ScreenGui")
+errGui.Name = "KilluaError"
+errGui.ResetOnSpawn = false
+errGui.IgnoreGuiInset = true
+errGui.DisplayOrder = 2000
+local okParent = pcall(function()
+errGui.Parent = (gethui and gethui()) or plr:WaitForChild("PlayerGui")
+end)
+if not okParent or not errGui.Parent then
+errGui.Parent = game:GetService("CoreGui")
+end
+local box = Instance.new("Frame")
+box.Size = UDim2.new(0.92, 0, 0.55, 0)
+box.Position = UDim2.new(0.04, 0, 0.2, 0)
+box.BackgroundColor3 = Color3.fromRGB(28, 10, 20)
+box.BorderSizePixel = 0
+box.Parent = errGui
+Instance.new("UICorner", box).CornerRadius = UDim.new(0, 12)
+local boxStroke = Instance.new("UIStroke")
+boxStroke.Color = Color3.fromRGB(255, 70, 100)
+boxStroke.Thickness = 2
+boxStroke.Parent = box
+local text = Instance.new("TextLabel")
+text.Size = UDim2.new(1, -24, 1, -52)
+text.Position = UDim2.fromOffset(12, 40)
+text.BackgroundTransparency = 1
+text.Font = Enum.Font.Code
+text.TextSize = 13
+text.TextWrapped = true
+text.TextXAlignment = Enum.TextXAlignment.Left
+text.TextYAlignment = Enum.TextYAlignment.Top
+text.TextColor3 = Color3.fromRGB(255, 220, 228)
+text.Text = msg .. "\n\n(ja copiado para a area de transferencia)"
+text.Parent = box
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.fromOffset(60, 26)
+closeBtn.Position = UDim2.new(1, -72, 0, 8)
+closeBtn.BackgroundColor3 = Color3.fromRGB(255, 70, 100)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 13
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Text = "Fechar"
+closeBtn.Parent = box
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
+closeBtn.MouseButton1Click:Connect(function() errGui:Destroy() end)
+end)
+end
+local function withTrace(e)
+if debug and debug.traceback then return debug.traceback(tostring(e), 2) end
+return tostring(e)
+end
 local isAdminKey = false -- vira true com a KEY_ADMIN ou a OWNER_KEY67
 local isOwnerKey = false -- vira true so com a OWNER_KEY67
 do
@@ -400,7 +463,12 @@ end
 pcall(function() gui:Destroy() end)
 return result
 end
-if not KeyGate() then
+local okGate, passed = xpcall(KeyGate, withTrace)
+if not okGate then
+showFatal("Tela de key: " .. tostring(passed))
+return
+end
+if not passed then
 return
 end
 end
@@ -689,65 +757,6 @@ end
 if introGui then
 pcall(function() introGui:Destroy() end)
 end
-end
-local function showFatal(err)
-pcall(function()
-local msg = "Killua Hub - erro:\n" .. tostring(err)
-if setclipboard then pcall(setclipboard, msg) end
-pcall(function()
-game:GetService("StarterGui"):SetCore("SendNotification", {
-Title = "Killua Hub - erro",
-Text = string.sub(tostring(err), 1, 200),
-Duration = 20,
-})
-end)
-local plr = game:GetService("Players").LocalPlayer
-local errGui = Instance.new("ScreenGui")
-errGui.Name = "KilluaError"
-errGui.ResetOnSpawn = false
-errGui.IgnoreGuiInset = true
-errGui.DisplayOrder = 2000
-local okParent = pcall(function()
-errGui.Parent = (gethui and gethui()) or plr:WaitForChild("PlayerGui")
-end)
-if not okParent or not errGui.Parent then
-errGui.Parent = game:GetService("CoreGui")
-end
-local box = Instance.new("Frame")
-box.Size = UDim2.new(0.92, 0, 0.55, 0)
-box.Position = UDim2.new(0.04, 0, 0.2, 0)
-box.BackgroundColor3 = Color3.fromRGB(28, 10, 20)
-box.BorderSizePixel = 0
-box.Parent = errGui
-Instance.new("UICorner", box).CornerRadius = UDim.new(0, 12)
-local boxStroke = Instance.new("UIStroke")
-boxStroke.Color = Color3.fromRGB(255, 70, 100)
-boxStroke.Thickness = 2
-boxStroke.Parent = box
-local text = Instance.new("TextLabel")
-text.Size = UDim2.new(1, -24, 1, -52)
-text.Position = UDim2.fromOffset(12, 40)
-text.BackgroundTransparency = 1
-text.Font = Enum.Font.Code
-text.TextSize = 13
-text.TextWrapped = true
-text.TextXAlignment = Enum.TextXAlignment.Left
-text.TextYAlignment = Enum.TextYAlignment.Top
-text.TextColor3 = Color3.fromRGB(255, 220, 228)
-text.Text = msg .. "\n\n(ja copiado para a area de transferencia)"
-text.Parent = box
-local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.fromOffset(60, 26)
-closeBtn.Position = UDim2.new(1, -72, 0, 8)
-closeBtn.BackgroundColor3 = Color3.fromRGB(255, 70, 100)
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 13
-closeBtn.TextColor3 = Color3.new(1, 1, 1)
-closeBtn.Text = "Fechar"
-closeBtn.Parent = box
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
-closeBtn.MouseButton1Click:Connect(function() errGui:Destroy() end)
-end)
 end
 local __ok, __err = xpcall(function()
 local Players = game:GetService("Players")
@@ -3057,12 +3066,4 @@ end)
 countLabel.Text = "PLAYERS / " .. #plrs
 for i, plr in ipairs(plrs) do
 local row = Instance.new("TextButton")
-row.Size = UDim2.new(1, -6, 0, 54)
-row.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
-row.AutoButtonColor = false
-row.Text = ""
-row.LayoutOrder = i
-row.Parent = listFrame
-Instance.new("UICorner", row).CornerRadius = UDim.new(0, 4)
-local bar = Instance.new("Frame")
-bar.Size = UD
+row.Size = UDim2.new(1, -

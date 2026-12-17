@@ -1,3 +1,24 @@
+pcall(function()
+local lp = game:GetService("Players").LocalPlayer
+local g = Instance.new("ScreenGui")
+g.Name = "KilluaBeacon"
+g.ResetOnSpawn = false
+g.DisplayOrder = 9000
+g.Parent = lp:WaitForChild("PlayerGui")
+local l = Instance.new("TextLabel")
+l.Size = UDim2.fromOffset(230, 30)
+l.Position = UDim2.new(0.5, -115, 0, 8)
+l.BackgroundColor3 = Color3.fromRGB(105, 40, 200)
+l.TextColor3 = Color3.new(1, 1, 1)
+l.Font = Enum.Font.GothamBold
+l.TextSize = 14
+l.Text = "Killua Hub iniciando..."
+l.Parent = g
+Instance.new("UICorner", l).CornerRadius = UDim.new(0, 8)
+task.delay(4, function()
+g:Destroy()
+end)
+end)
 local function showFatal(err)
 pcall(function()
 local msg = "Killua Hub - erro:\n" .. tostring(err)
@@ -16,7 +37,7 @@ errGui.ResetOnSpawn = false
 errGui.IgnoreGuiInset = true
 errGui.DisplayOrder = 2000
 local okParent = pcall(function()
-errGui.Parent = (gethui and gethui()) or plr:WaitForChild("PlayerGui")
+errGui.Parent = plr:WaitForChild("PlayerGui")
 end)
 if not okParent or not errGui.Parent then
 errGui.Parent = game:GetService("CoreGui")
@@ -114,7 +135,7 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
 local okParent = pcall(function()
-gui.Parent = (gethui and gethui()) or lp:WaitForChild("PlayerGui")
+gui.Parent = lp:WaitForChild("PlayerGui")
 end)
 if not okParent or not gui.Parent then
 gui.Parent = CoreGui
@@ -488,7 +509,7 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1001
 local okParent = pcall(function()
-gui.Parent = (gethui and gethui()) or lp:WaitForChild("PlayerGui")
+gui.Parent = lp:WaitForChild("PlayerGui")
 end)
 if not okParent or not gui.Parent then
 gui.Parent = CoreGui
@@ -835,7 +856,7 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 999
 local okParent = pcall(function()
-gui.Parent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 end)
 if not okParent or not gui.Parent then
 gui.Parent = CoreGui
@@ -3049,21 +3070,4 @@ updateViewButton()
 end
 closeProfile = function()
 selected = nil
-profileFrame.Visible = false
-listFrame.Visible = true
-countLabel.Visible = true
-refreshList()
-end
-refreshList = function()
-if not listFrame then return end
-for _, c in ipairs(listFrame:GetChildren()) do
-if c:IsA("GuiObject") then c:Destroy() end
-end
-local plrs = Players:GetPlayers()
-table.sort(plrs, function(a, b)
-return string.lower(a.DisplayName) < string.lower(b.DisplayName)
-end)
-countLabel.Text = "PLAYERS / " .. #plrs
-for i, plr in ipairs(plrs) do
-local row = Instance.new("TextButton")
-row.Size = UDim2.new(1, -
+profileFrame.
